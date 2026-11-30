@@ -1,3 +1,4 @@
+
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
@@ -117,15 +118,16 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  movements           StockMovement[]
-  activities          ActivityLog[]
-  receivingsCreated   Receiving[]           @relation("ReceivingCreatedBy")
-  receivingsConfirmed Receiving[]           @relation("ReceivingConfirmedBy")
-  dispatchesCreated   Dispatch[]            @relation("DispatchCreatedBy")
-  dispatchesConfirmed Dispatch[]            @relation("DispatchConfirmedBy")
-  wineSessionsCreated WineSession[]         @relation("WineSessionCreatedBy")
-  wineSessionsClosed  WineSession[]         @relation("WineSessionClosedBy")
-  priceChanges        ProductPriceHistory[] @relation("PriceChangedBy")
+  movements            StockMovement[]
+  activities           ActivityLog[]
+  receivingsCreated    Receiving[]           @relation("ReceivingCreatedBy")
+  receivingsConfirmed  Receiving[]           @relation("ReceivingConfirmedBy")
+  dispatchesCreated    Dispatch[]            @relation("DispatchCreatedBy")
+  dispatchesConfirmed  Dispatch[]            @relation("DispatchConfirmedBy")
+  wineSessionsCreated  WineSession[]         @relation("WineSessionCreatedBy")
+  wineSessionsClosed   WineSession[]         @relation("WineSessionClosedBy")
+  priceChanges         ProductPriceHistory[] @relation("PriceChangedBy")
+  sessions             Session[]
 }
 
 model StockMovement {
@@ -282,13 +284,13 @@ model WineSession {
 }
 
 model WineSessionItem {
-  id                String  @id @default(cuid())
-  wineSessionId     String
-  productId         String
-  standardQuantity  Int
-  loadedQuantity    Int
-  returnedQuantity  Int     @default(0)
-  unitPriceSnapshot Decimal @db.Decimal(12, 2)
+  id                 String  @id @default(cuid())
+  wineSessionId      String
+  productId          String
+  standardQuantity   Int
+  loadedQuantity     Int
+  returnedQuantity   Int     @default(0)
+  unitPriceSnapshot  Decimal @db.Decimal(12, 2)
 
   wineSession WineSession @relation(fields: [wineSessionId], references: [id])
   product     Product     @relation(fields: [productId], references: [id])
@@ -325,4 +327,17 @@ model ActivityLog {
 
   @@index([userId, createdAt])
   @@index([entityType, entityId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
