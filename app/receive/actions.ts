@@ -3,14 +3,10 @@
 
 import { redirect } from "next/navigation";
 import { receiveStock } from "@/lib/stock";
-import { getCurrentUser } from "@/lib/session";
+import { requirePermission } from "@/lib/require-auth";
 
 export async function receiveAction(formData: FormData) {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    redirect("/login");
-  }
+  const user = await requirePermission("stock:receive");
 
   await receiveStock({
     productId: String(formData.get("productId") ?? ""),
