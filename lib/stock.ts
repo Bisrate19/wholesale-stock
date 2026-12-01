@@ -1,3 +1,4 @@
+
 import { db } from "./db";
 
 type ReceiveInput = {
@@ -5,11 +6,19 @@ type ReceiveInput = {
   locationId: string;
   crates: number;
   bottles: number;
+  createdById: string;
   note?: string;
 };
 
 export async function receiveStock(input: ReceiveInput) {
-  const { productId, locationId, crates, bottles, note } = input;
+  const {
+    productId,
+    locationId,
+    crates,
+    bottles,
+    createdById,
+    note,
+  } = input;
 
   if (
     !Number.isInteger(crates) ||
@@ -20,12 +29,20 @@ export async function receiveStock(input: ReceiveInput) {
     throw new Error("Crates and bottles must be whole numbers, 0 or more.");
   }
 
+  if (!createdById) {
+    throw new Error("An authenticated user is required.");
+  }
+
   return db.$transaction(async (tx) => {
     const product = await tx.product.findUniqueOrThrow({
       where: { id: productId },
     });
+
     const total = crates * product.bottlesPerCrate + bottles;
-    if (total <= 0) throw new Error("Enter a quantity greater than zero.");
+
+    if (total <= 0) {
+      throw new Error("Enter a quantity greater than zero.");
+    }
 
     await tx.stockMovement.create({
       data: {
@@ -34,13 +51,25 @@ export async function receiveStock(input: ReceiveInput) {
         note,
         productId,
         toLocationId: locationId,
+        createdById,
       },
     });
 
     await tx.stockLevel.upsert({
-      where: { productId_locationId: { productId, locationId } },
-      update: { quantity: { increment: total } },
-      create: { productId, locationId, quantity: total },
+      where: {
+        productId_locationId: {
+          productId,
+          locationId,
+        },
+      },
+      update: {
+        quantity: { increment: total },
+      },
+      create: {
+        productId,
+        locationId,
+        quantity: total,
+      },
     });
 
     return total;
