@@ -6,11 +6,75 @@ import { db } from "@/lib/db";
 const COOKIE_NAME = "wholesale_session";
 const SESSION_DURATION_DAYS = 7;
 
+type SeasonalSessionContext = {
+  workerId: string;
+  assignmentId: string;
+};
+
 function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export async function createSession(userId: string) {
+async function clearSession(
+  sessionId?: string,
+  cookieStore?: Awaited<ReturnType<typeof cookies>>,
+) {
+  if (sessionId) {
+    await db.session.deleteMany({
+      where: { id: sessionId },
+    });
+  }
+
+  const store = cookieStore ?? (await cookies());
+  store.delete(COOKIE_NAME);
+}
+
+export async function createSession(
+  userId: string,
+  seasonalContext?: SeasonalSessionContext,
+) {
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      role: true,
+      active: true,
+    },
+  });
+
+  if (!user || !user.active) {
+    throw new Error("Cannot create a session for an inactive account.");
+  }
+
+  if (user.role === "SEASONAL_WORKER" && !seasonalContext) {
+    throw new Error("A seasonal worker session requires an assignment.");
+  }
+
+  if (seasonalContext) {
+    if (user.role !== "SEASONAL_WORKER") {
+      throw new Error("Only the seasonal account can use worker assignments.");
+    }
+
+    const assignment = await db.seasonalWorkerAssignment.findFirst({
+      where: {
+        id: seasonalContext.assignmentId,
+        accountUserId: userId,
+        workerId: seasonalContext.workerId,
+        endedAt: null,
+        worker: {
+          active: true,
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!assignment) {
+      throw new Error("The seasonal worker assignment is no longer active.");
+    }
+  }
+
   const token = randomBytes(32).toString("hex");
   const tokenHash = hashToken(token);
 
@@ -23,6 +87,8 @@ export async function createSession(userId: string) {
       tokenHash,
       userId,
       expiresAt,
+      seasonalWorkerId: seasonalContext?.workerId,
+      seasonalAssignmentId: seasonalContext?.assignmentId,
     },
   });
 
@@ -49,17 +115,55 @@ export async function getCurrentUser() {
     },
     include: {
       user: true,
+      seasonalWorker: true,
+      seasonalAssignment: true,
     },
   });
 
-  if (!session) return null;
+  if (!session) {
+    cookieStore.delete(COOKIE_NAME);
+    return null;
+  }
 
   if (session.expiresAt <= new Date() || !session.user.active) {
-    await db.session.delete({
-      where: { id: session.id },
-    });
+    await clearSession(session.id, cookieStore);
+    return null;
+  }
 
-    cookieStore.delete(COOKIE_NAME);
+  const isSeasonalAccount = session.user.role === "SEASONAL_WORKER";
+
+  if (isSeasonalAccount) {
+    const worker = session.seasonalWorker;
+    const assignment = session.seasonalAssignment;
+
+    const validSeasonalSession =
+      worker !== null &&
+      assignment !== null &&
+      worker.active &&
+      assignment.endedAt === null &&
+      assignment.accountUserId === session.userId &&
+      assignment.workerId === worker.id &&
+      session.seasonalWorkerId === worker.id &&
+      session.seasonalAssignmentId === assignment.id;
+
+    if (!validSeasonalSession) {
+      await clearSession(session.id, cookieStore);
+      return null;
+    }
+
+    return {
+      id: session.user.id,
+      name: worker.name,
+      username: session.user.username,
+      role: session.user.role,
+      seasonalWorkerId: worker.id,
+      seasonalAssignmentId: assignment.id,
+    };
+  }
+
+  // Permanent accounts must never use a seasonal assignment.
+  if (session.seasonalWorkerId || session.seasonalAssignmentId) {
+    await clearSession(session.id, cookieStore);
     return null;
   }
 
@@ -68,6 +172,8 @@ export async function getCurrentUser() {
     name: session.user.name,
     username: session.user.username,
     role: session.user.role,
+    seasonalWorkerId: null,
+    seasonalAssignmentId: null,
   };
 }
 

@@ -3,6 +3,14 @@ import { compare } from "bcryptjs";
 import { db } from "@/lib/db";
 import { createSession } from "@/lib/session";
 
+const PIN_MAX_ATTEMPTS = 5;
+const PIN_WINDOW_MINUTES = 15;
+
+function isValidPin(pin: string) {
+  return /^\d{6}$/.test(pin);
+}
+
+// Permanent account authentication: OWNER, ADMIN, and ENCODER.
 export async function authenticateUser(
   username: string,
   password: string,
@@ -19,7 +27,7 @@ export async function authenticateUser(
     },
   });
 
-  if (!user || !user.active) {
+  if (!user || !user.active || user.role === "SEASONAL_WORKER") {
     return null;
   }
 
@@ -36,5 +44,114 @@ export async function authenticateUser(
     name: user.name,
     username: user.username,
     role: user.role,
+    seasonalWorkerId: null,
+    seasonalAssignmentId: null,
+  };
+}
+
+// Seasonal authentication: registered worker ID and individual PIN.
+export async function authenticateSeasonalWorker(
+  workerId: string,
+  pin: string,
+) {
+  if (!workerId || !isValidPin(pin)) {
+    return null;
+  }
+
+  const worker = await db.seasonalWorker.findUnique({
+    where: {
+      id: workerId,
+    },
+    select: {
+      id: true,
+      name: true,
+      pinHash: true,
+      active: true,
+    },
+  });
+
+  if (!worker || !worker.active) {
+    return null;
+  }
+
+  const windowStart = new Date(
+    Date.now() - PIN_WINDOW_MINUTES * 60 * 1000,
+  );
+
+  // Count failed attempts for this worker in the rolling time window.
+  const failedAttempts = await db.seasonalWorkerLoginAttempt.count({
+    where: {
+      workerId: worker.id,
+      attemptedAt: {
+        gte: windowStart,
+      },
+    },
+  });
+
+  if (failedAttempts >= PIN_MAX_ATTEMPTS) {
+    return null;
+  }
+
+  const pinMatches = await compare(pin, worker.pinHash);
+
+  if (!pinMatches) {
+    await db.seasonalWorkerLoginAttempt.create({
+      data: {
+        workerId: worker.id,
+      },
+    });
+
+    return null;
+  }
+
+  // Only an actively assigned worker may access the shared account.
+  const assignment = await db.seasonalWorkerAssignment.findFirst({
+    where: {
+      workerId: worker.id,
+      endedAt: null,
+      worker: {
+        active: true,
+      },
+      accountUser: {
+        active: true,
+        role: "SEASONAL_WORKER",
+      },
+    },
+    include: {
+      accountUser: {
+        select: {
+          id: true,
+          username: true,
+          role: true,
+          active: true,
+        },
+      },
+    },
+  });
+
+  if (!assignment) {
+    return null;
+  }
+
+  // Create the session with the individual worker identity.
+  await createSession(assignment.accountUser.id, {
+    workerId: worker.id,
+    assignmentId: assignment.id,
+  });
+
+  // Clear failed attempts after successful authentication.
+  await db.seasonalWorkerLoginAttempt.deleteMany({
+    where: {
+      workerId: worker.id,
+    },
+  });
+
+  return {
+    id: assignment.accountUser.id,
+    name: worker.name,
+    username: assignment.accountUser.username,
+    role: assignment.accountUser.role,
+    seasonalWorkerId: worker.id,
+    seasonalAssignmentId: assignment.id,
   };
 }
