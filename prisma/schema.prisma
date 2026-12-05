@@ -1,3 +1,4 @@
+
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
@@ -185,9 +186,10 @@ model SeasonalWorker {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  assignments SeasonalWorkerAssignment[]
-  sessions    Session[]
-  activities  ActivityLog[]
+  assignments   SeasonalWorkerAssignment[]
+  sessions      Session[]
+  activities    ActivityLog[]
+  loginAttempts SeasonalWorkerLoginAttempt[]
 
   @@index([active])
   @@index([name])
@@ -233,7 +235,7 @@ model StockMovement {
   toLocation   Location? @relation("MovementTo", fields: [toLocationId], references: [id])
 
   createdById String
-  createdBy   User   @relation(fields: [createdById], references: [id])
+  createdBy   User @relation(fields: [createdById], references: [id])
 
   receivingId String?
   receiving   Receiving? @relation(fields: [receivingId], references: [id])
@@ -261,10 +263,10 @@ model Receiving {
   confirmedAt  DateTime?
 
   createdById String
-  createdBy   User   @relation("ReceivingCreatedBy", fields: [createdById], references: [id])
+  createdBy   User @relation("ReceivingCreatedBy", fields: [createdById], references: [id])
 
   confirmedById String?
-  confirmedBy   User?   @relation("ReceivingConfirmedBy", fields: [confirmedById], references: [id])
+  confirmedBy   User? @relation("ReceivingConfirmedBy", fields: [confirmedById], references: [id])
 
   items     ReceivingItem[]
   movements StockMovement[]
@@ -294,10 +296,10 @@ model Dispatch {
   confirmedAt  DateTime?
 
   createdById String
-  createdBy   User   @relation("DispatchCreatedBy", fields: [createdById], references: [id])
+  createdBy   User @relation("DispatchCreatedBy", fields: [createdById], references: [id])
 
   confirmedById String?
-  confirmedBy   User?   @relation("DispatchConfirmedBy", fields: [confirmedById], references: [id])
+  confirmedBy   User? @relation("DispatchConfirmedBy", fields: [confirmedById], references: [id])
 
   items     DispatchItem[]
   movements StockMovement[]
@@ -354,10 +356,10 @@ model WineSession {
   closedAt     DateTime?
 
   createdById String
-  createdBy   User   @relation("WineSessionCreatedBy", fields: [createdById], references: [id])
+  createdBy   User @relation("WineSessionCreatedBy", fields: [createdById], references: [id])
 
   closedById String?
-  closedBy   User?   @relation("WineSessionClosedBy", fields: [closedById], references: [id])
+  closedBy   User? @relation("WineSessionClosedBy", fields: [closedById], references: [id])
 
   vehicle   Vehicle           @relation(fields: [vehicleId], references: [id])
   items     WineSessionItem[]
@@ -369,13 +371,13 @@ model WineSession {
 }
 
 model WineSessionItem {
-  id                String  @id @default(cuid())
-  wineSessionId     String
-  productId         String
-  standardQuantity  Int
-  loadedQuantity    Int
-  returnedQuantity  Int     @default(0)
-  unitPriceSnapshot Decimal @db.Decimal(12, 2)
+  id                 String  @id @default(cuid())
+  wineSessionId      String
+  productId          String
+  standardQuantity   Int
+  loadedQuantity     Int
+  returnedQuantity   Int     @default(0)
+  unitPriceSnapshot  Decimal @db.Decimal(12, 2)
 
   wineSession WineSession @relation(fields: [wineSessionId], references: [id])
   product     Product     @relation(fields: [productId], references: [id])
@@ -449,6 +451,8 @@ model SeasonalWorkerLoginAttempt {
   id          String   @id @default(cuid())
   workerId    String
   attemptedAt DateTime @default(now())
+
+  worker SeasonalWorker @relation(fields: [workerId], references: [id], onDelete: Cascade)
 
   @@index([workerId, attemptedAt])
 }

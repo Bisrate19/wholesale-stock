@@ -2,6 +2,11 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/require-auth";
+import {
+  getAssignablePermissions,
+  permissionCodeMap,
+  type Permission,
+} from "@/lib/permissions";
 
 import {
   createSeasonalWorkerAccountAction,
@@ -10,6 +15,7 @@ import {
   endSeasonalWorkerAssignmentAction,
   toggleSeasonalWorkerActiveAction,
   resetSeasonalWorkerPinAction,
+  saveSeasonalWorkerPermissionsAction,
 } from "./actions";
 
 type PageProps = {
@@ -24,13 +30,15 @@ const errorMessages: Record<string, string> = {
   pin: "PIN must contain exactly six digits.",
   notfound: "The selected worker could not be found.",
   account_exists: "The shared seasonal account already exists.",
-  no_account: "Create the shared seasonal account before assigning a worker.",
+  no_account: "Create the shared seasonal account first.",
   account_inactive: "The shared seasonal account is inactive.",
   worker_inactive: "The selected worker is inactive or does not exist.",
   assignment_conflict:
     "The shared account or selected worker already has an active assignment. End the current assignment first.",
   assignment_notfound:
     "The assignment could not be found or has already ended.",
+  invalid_permissions:
+    "Invalid permissions were submitted. Protected permissions cannot be granted.",
 };
 
 const successMessages: Record<string, string> = {
@@ -47,6 +55,86 @@ const successMessages: Record<string, string> = {
     "The shared account was successfully assigned to the worker.",
   assignment_ended:
     "The worker assignment ended successfully. Its history was preserved.",
+  permissions_updated:
+    "Seasonal worker account permissions updated successfully.",
+};
+
+const permissionLabels: Record<
+  Permission,
+  { label: string; description: string }
+> = {
+  "dashboard:view": {
+    label: "View dashboard",
+    description: "Access the main dashboard.",
+  },
+  "stock:view": {
+    label: "View stock",
+    description: "View warehouse stock and balances.",
+  },
+  "stock:receive": {
+    label: "Receive stock",
+    description: "Record incoming stock.",
+  },
+  "stock:dispatch": {
+    label: "Dispatch stock",
+    description: "Record outgoing stock.",
+  },
+  "stock:adjustment:request": {
+    label: "Request stock adjustments",
+    description: "Submit stock correction requests.",
+  },
+  "stock:adjustment:approve": {
+    label: "Approve stock adjustments",
+    description: "OWNER-only permission.",
+  },
+  "products:view": {
+    label: "View products",
+    description: "View registered products.",
+  },
+  "products:manage": {
+    label: "Manage products",
+    description: "Create and update products.",
+  },
+  "categories:manage": {
+    label: "Manage categories",
+    description: "Create and update product categories.",
+  },
+  "wine:price": {
+    label: "Manage wine prices",
+    description: "Change wine selling prices.",
+  },
+  "wine:view": {
+    label: "View wine information",
+    description: "View wine stock and records.",
+  },
+  "wine:load": {
+    label: "Load wine vehicles",
+    description: "Record wine vehicle loading.",
+  },
+  "wine:return": {
+    label: "Record wine returns",
+    description: "Record returned wine.",
+  },
+  "wine:close": {
+    label: "Close wine sessions",
+    description: "Complete and close wine sessions.",
+  },
+  "activities:view": {
+    label: "View activity logs",
+    description: "Review recorded system activities.",
+  },
+  "users:manage": {
+    label: "Manage users",
+    description: "OWNER-only permission.",
+  },
+  "seasonal-workers:manage": {
+    label: "Manage seasonal workers",
+    description: "OWNER-only permission.",
+  },
+  "permissions:manage": {
+    label: "Manage permissions",
+    description: "OWNER-only permission.",
+  },
 };
 
 function formatDate(date: Date) {
@@ -102,6 +190,11 @@ export default async function SeasonalWorkersPage({
         username: true,
         active: true,
         isTemporary: true,
+        permissions: {
+          select: {
+            permission: true,
+          },
+        },
       },
     }),
   ]);
@@ -131,6 +224,8 @@ export default async function SeasonalWorkersPage({
   const canAssign =
     Boolean(account?.active) && !activeAccountAssignment;
 
+  const assignablePermissions = getAssignablePermissions();
+
   return (
     <main className="mx-auto max-w-6xl space-y-8 p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -138,9 +233,10 @@ export default async function SeasonalWorkersPage({
           <h1 className="text-2xl font-bold">
             Seasonal Worker Management
           </h1>
+
           <p className="mt-1 text-sm text-gray-500">
-            Register workers, manage the shared account, and control
-            assignments.
+            Register workers, manage the shared account, permissions,
+            and assignments.
           </p>
         </div>
 
@@ -170,6 +266,7 @@ export default async function SeasonalWorkersPage({
           <h2 className="text-lg font-semibold">
             Shared Seasonal Worker Account
           </h2>
+
           <p className="mt-1 text-sm text-gray-500">
             Only one shared account exists. The OWNER assigns it to
             one registered worker at a time.
@@ -189,19 +286,25 @@ export default async function SeasonalWorkersPage({
           <div className="space-y-3 rounded-lg bg-gray-50 p-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <p className="text-xs text-gray-500">Account username</p>
+                <p className="text-xs text-gray-500">
+                  Account username
+                </p>
                 <p className="font-medium">{account.username}</p>
               </div>
 
               <div>
-                <p className="text-xs text-gray-500">Account status</p>
+                <p className="text-xs text-gray-500">
+                  Account status
+                </p>
                 <p className="font-medium">
                   {account.active ? "Active" : "Inactive"}
                 </p>
               </div>
 
               <div>
-                <p className="text-xs text-gray-500">Account type</p>
+                <p className="text-xs text-gray-500">
+                  Account type
+                </p>
                 <p className="font-medium">
                   {account.isTemporary
                     ? "Shared seasonal account"
@@ -235,12 +338,94 @@ export default async function SeasonalWorkersPage({
         )}
       </section>
 
+      {/* Shared account permissions */}
+      {account && (
+        <section className="space-y-4 rounded-xl border p-6">
+          <div>
+            <h2 className="text-lg font-semibold">
+              Seasonal Account Permissions
+            </h2>
+
+            <p className="mt-1 text-sm text-gray-500">
+              Select the features available to whoever is currently
+              assigned to the shared seasonal account.
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+            Protected permissions cannot be granted here. The OWNER
+            retains control over user management, seasonal-worker
+            management, permission management, and stock-adjustment approval.
+          </div>
+
+          <div className="text-sm text-gray-600">
+            Currently granted:{" "}
+            <strong>{account.permissions.length}</strong> permissions
+          </div>
+
+          <form
+            action={saveSeasonalWorkerPermissionsAction}
+            className="space-y-5"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              {assignablePermissions.map((permission) => {
+                const metadata = permissionLabels[permission];
+
+                const isChecked = account.permissions.some(
+                  (grant) =>
+                    grant.permission === permissionCodeMap[permission],
+                );
+
+                return (
+                  <label
+                    key={permission}
+                    className="flex cursor-pointer items-start gap-3 rounded-lg border p-4 hover:bg-gray-50"
+                  >
+                    <input
+                      type="checkbox"
+                      name="permissions"
+                      value={permission}
+                      defaultChecked={isChecked}
+                      className="mt-1 h-4 w-4"
+                    />
+
+                    <span>
+                      <span className="block text-sm font-medium">
+                        {metadata.label}
+                      </span>
+
+                      <span className="mt-1 block text-xs text-gray-500">
+                        {metadata.description}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+              <p className="text-xs text-gray-500">
+                Unchecked permissions will be revoked when you save.
+              </p>
+
+              <button
+                type="submit"
+                className="rounded-lg bg-black px-5 py-2.5 text-sm font-medium text-white hover:bg-gray-800"
+              >
+                Save Permissions
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
       {/* Register worker */}
       <section className="space-y-4 rounded-xl border p-6">
         <div>
           <h2 className="text-lg font-semibold">
             Register Seasonal Worker
           </h2>
+
           <p className="mt-1 text-sm text-gray-500">
             Each worker has an individual identity and six-digit PIN.
             Registration does not automatically grant account access.
@@ -303,12 +488,13 @@ export default async function SeasonalWorkersPage({
         </form>
       </section>
 
-      {/* Worker list */}
+      {/* Registered workers */}
       <section className="space-y-4">
         <div>
           <h2 className="text-lg font-semibold">
             Registered Seasonal Workers
           </h2>
+
           <p className="mt-1 text-sm text-gray-500">
             Manage worker status, PINs, assignments, and assignment history.
           </p>

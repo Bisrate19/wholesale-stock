@@ -2,8 +2,6 @@
 -- CreateEnum
 CREATE TYPE "PermissionCode" AS ENUM ('DASHBOARD_VIEW', 'STOCK_VIEW', 'STOCK_RECEIVE', 'STOCK_DISPATCH', 'STOCK_ADJUSTMENT_REQUEST', 'STOCK_ADJUSTMENT_APPROVE', 'PRODUCTS_VIEW', 'PRODUCTS_MANAGE', 'CATEGORIES_MANAGE', 'WINE_PRICE', 'WINE_VIEW', 'WINE_LOAD', 'WINE_RETURN', 'WINE_CLOSE', 'ACTIVITIES_VIEW', 'USERS_MANAGE', 'SEASONAL_WORKERS_MANAGE', 'PERMISSIONS_MANAGE');
 
--- AlterEnum
-ALTER TYPE "UserRole" ADD VALUE 'SEASONAL_WORKER';
 
 -- AlterTable
 ALTER TABLE "ActivityLog" ADD COLUMN "seasonalAssignmentId" TEXT,
@@ -132,3 +130,12 @@ CREATE TABLE "SeasonalWorkerLoginAttempt" (
 
 CREATE INDEX "SeasonalWorkerLoginAttempt_workerId_attemptedAt_idx"
 ON "SeasonalWorkerLoginAttempt"("workerId", "attemptedAt");
+
+
+-- Ensure login attempts belong to an existing seasonal worker.
+ALTER TABLE "SeasonalWorkerLoginAttempt"
+ADD CONSTRAINT "SeasonalWorkerLoginAttempt_workerId_fkey"
+FOREIGN KEY ("workerId")
+REFERENCES "SeasonalWorker"("id")
+ON DELETE CASCADE
+ON UPDATE CASCADE;

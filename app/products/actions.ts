@@ -7,20 +7,40 @@ import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/require-auth";
 
 export async function addCategory(formData: FormData) {
-  await requirePermission("categories:manage");
+  const user = await requirePermission("categories:manage");
 
   const name = String(formData.get("name") ?? "").trim();
 
-  if (!name) redirect("/products?error=invalid-category");
+  if (!name) {
+    redirect("/products?error=invalid-category");
+  }
 
   const exists = await db.category.findUnique({
     where: { name },
   });
 
-  if (exists) redirect("/products?error=category-exists");
+  if (exists) {
+    redirect("/products?error=category-exists");
+  }
 
-  await db.category.create({
-    data: { name },
+  await db.$transaction(async (tx) => {
+    const category = await tx.category.create({
+      data: { name },
+    });
+
+    await tx.activityLog.create({
+      data: {
+        userId: user.id,
+        seasonalWorkerId: user.seasonalWorkerId ?? null,
+        seasonalAssignmentId: user.seasonalAssignmentId ?? null,
+        action: "CATEGORY_CREATED",
+        entityType: "CATEGORY",
+        entityId: category.id,
+        details: {
+          name: category.name,
+        },
+      },
+    });
   });
 
   revalidatePath("/products");
@@ -28,7 +48,7 @@ export async function addCategory(formData: FormData) {
 }
 
 export async function addProduct(formData: FormData) {
-  await requirePermission("products:manage");
+  const user = await requirePermission("products:manage");
 
   const name = String(formData.get("name") ?? "").trim();
   const categoryId = String(formData.get("categoryId") ?? "");
@@ -44,23 +64,47 @@ export async function addProduct(formData: FormData) {
   }
 
   const [exists, category] = await Promise.all([
-    db.product.findUnique({ where: { name } }),
+    db.product.findUnique({
+      where: { name },
+    }),
     db.category.findUnique({
       where: { id: categoryId },
     }),
   ]);
 
-  if (exists) redirect("/products?error=exists");
+  if (exists) {
+    redirect("/products?error=exists");
+  }
+
   if (!category || !category.active) {
     redirect("/products?error=invalid");
   }
 
-  await db.product.create({
-    data: {
-      name,
-      categoryId,
-      bottlesPerCrate,
-    },
+  await db.$transaction(async (tx) => {
+    const product = await tx.product.create({
+      data: {
+        name,
+        categoryId,
+        bottlesPerCrate,
+      },
+    });
+
+    await tx.activityLog.create({
+      data: {
+        userId: user.id,
+        seasonalWorkerId: user.seasonalWorkerId ?? null,
+        seasonalAssignmentId: user.seasonalAssignmentId ?? null,
+        action: "PRODUCT_CREATED",
+        entityType: "PRODUCT",
+        entityId: product.id,
+        details: {
+          name: product.name,
+          categoryId: category.id,
+          categoryName: category.name,
+          bottlesPerCrate: product.bottlesPerCrate,
+        },
+      },
+    });
   });
 
   revalidatePath("/products");

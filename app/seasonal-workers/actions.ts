@@ -1,5 +1,10 @@
-
 "use server";
+
+import {
+  getAssignablePermissions,
+  permissionCodeMap,
+  type Permission,
+} from "@/lib/permissions";
 
 import { randomBytes } from "node:crypto";
 import { hash } from "bcryptjs";
@@ -559,4 +564,124 @@ export async function resetSeasonalWorkerPinAction(
 
   revalidatePath("/seasonal-workers");
   redirect("/seasonal-workers?success=pinreset");
+}
+
+/**
+ * Saves the permissions assigned to the one shared seasonal account.
+ * Only the OWNER can perform this action.
+ *
+ * Protected permissions are never accepted, even if submitted manually.
+ */
+export async function saveSeasonalWorkerPermissionsAction(
+  formData: FormData,
+) {
+  const actor = await requirePermission("permissions:manage");
+
+  if (actor.role !== "OWNER") {
+    redirect("/");
+  }
+
+  const allowedPermissions = getAssignablePermissions();
+  const allowedSet = new Set<string>(allowedPermissions);
+
+  const submittedValues = formData
+    .getAll("permissions")
+    .map((value) => String(value));
+
+  // Reject invalid or protected permission values.
+  if (submittedValues.some((value) => !allowedSet.has(value))) {
+    redirect("/seasonal-workers?error=invalid_permissions");
+  }
+
+  const selectedPermissions = [
+    ...new Set(submittedValues),
+  ] as Permission[];
+
+  const account = await db.user.findFirst({
+    where: {
+      role: "SEASONAL_WORKER",
+    },
+    select: {
+      id: true,
+      username: true,
+    },
+  });
+
+  if (!account) {
+    redirect("/seasonal-workers?error=no_account");
+  }
+
+  await db.$transaction(async (tx) => {
+    const existingGrants = await tx.userPermission.findMany({
+      where: {
+        userId: account.id,
+      },
+      select: {
+        permission: true,
+      },
+    });
+
+    const existingPermissions = existingGrants.map(
+      (grant) => grant.permission,
+    );
+
+    const selectedCodes = selectedPermissions.map(
+      (permission) => permissionCodeMap[permission],
+    );
+
+    const addedPermissions = selectedPermissions.filter(
+      (permission) =>
+        !existingPermissions.includes(permissionCodeMap[permission]),
+    );
+
+    const removedPermissions = existingPermissions.filter(
+      (code) => !selectedCodes.includes(code),
+    );
+
+    if (removedPermissions.length > 0) {
+      await tx.userPermission.deleteMany({
+        where: {
+          userId: account.id,
+          permission: {
+            in: removedPermissions,
+          },
+        },
+      });
+    }
+
+    if (addedPermissions.length > 0) {
+      await tx.userPermission.createMany({
+        data: addedPermissions.map((permission) => ({
+          userId: account.id,
+          permission: permissionCodeMap[permission],
+          grantedById: actor.id,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    // Record the change only when something actually changed.
+    if (
+      addedPermissions.length > 0 ||
+      removedPermissions.length > 0
+    ) {
+      await tx.activityLog.create({
+        data: {
+          userId: actor.id,
+          action: "SEASONAL_WORKER_PERMISSIONS_UPDATED",
+          entityType: "USER",
+          entityId: account.id,
+          details: {
+            accountUsername: account.username,
+            grantedPermissions: addedPermissions,
+            revokedPermissions: removedPermissions,
+            changedBy: actor.name,
+          },
+        },
+      });
+    }
+  });
+
+  revalidatePath("/seasonal-workers");
+  redirect("/seasonal-workers?success=permissions_updated");
 }

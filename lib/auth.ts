@@ -1,5 +1,6 @@
 
 import { compare } from "bcryptjs";
+import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
 import { createSession } from "@/lib/session";
 
@@ -8,6 +9,15 @@ const PIN_WINDOW_MINUTES = 15;
 
 function isValidPin(pin: string) {
   return /^\d{6}$/.test(pin);
+}
+
+// Generate a stable PostgreSQL advisory-lock key for each worker.
+function getWorkerLockKey(workerId: string) {
+  const hash = createHash("sha256")
+    .update(`seasonal-worker-login:${workerId}`)
+    .digest();
+
+  return hash.readBigInt64BE(0);
 }
 
 // Permanent account authentication: OWNER, ADMIN, and ENCODER.
@@ -59,9 +69,7 @@ export async function authenticateSeasonalWorker(
   }
 
   const worker = await db.seasonalWorker.findUnique({
-    where: {
-      id: workerId,
-    },
+    where: { id: workerId },
     select: {
       id: true,
       name: true,
@@ -78,29 +86,60 @@ export async function authenticateSeasonalWorker(
     Date.now() - PIN_WINDOW_MINUTES * 60 * 1000,
   );
 
-  // Count failed attempts for this worker in the rolling time window.
-  const failedAttempts = await db.seasonalWorkerLoginAttempt.count({
-    where: {
-      workerId: worker.id,
-      attemptedAt: {
-        gte: windowStart,
+  const pinMatches = await db.$transaction(async (tx) => {
+    const lockKey = getWorkerLockKey(worker.id);
+
+    // Serialize login attempts for this worker.
+    await tx.$executeRaw`
+      SELECT pg_advisory_xact_lock(${lockKey})
+    `;
+
+    // Remove expired failures while holding the worker lock.
+    await tx.seasonalWorkerLoginAttempt.deleteMany({
+      where: {
+        workerId: worker.id,
+        attemptedAt: {
+          lt: windowStart,
+        },
       },
-    },
-  });
+    });
 
-  if (failedAttempts >= PIN_MAX_ATTEMPTS) {
-    return null;
-  }
+    const failedAttempts =
+      await tx.seasonalWorkerLoginAttempt.count({
+        where: {
+          workerId: worker.id,
+          attemptedAt: {
+            gte: windowStart,
+          },
+        },
+      });
 
-  const pinMatches = await compare(pin, worker.pinHash);
+    if (failedAttempts >= PIN_MAX_ATTEMPTS) {
+      return null;
+    }
 
-  if (!pinMatches) {
-    await db.seasonalWorkerLoginAttempt.create({
-      data: {
+    const matches = await compare(pin, worker.pinHash);
+
+    if (!matches) {
+      await tx.seasonalWorkerLoginAttempt.create({
+        data: {
+          workerId: worker.id,
+        },
+      });
+
+      return false;
+    }
+
+    await tx.seasonalWorkerLoginAttempt.deleteMany({
+      where: {
         workerId: worker.id,
       },
     });
 
+    return true;
+  });
+
+  if (pinMatches !== true) {
     return null;
   }
 
@@ -137,13 +176,6 @@ export async function authenticateSeasonalWorker(
   await createSession(assignment.accountUser.id, {
     workerId: worker.id,
     assignmentId: assignment.id,
-  });
-
-  // Clear failed attempts after successful authentication.
-  await db.seasonalWorkerLoginAttempt.deleteMany({
-    where: {
-      workerId: worker.id,
-    },
   });
 
   return {

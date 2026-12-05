@@ -81,16 +81,30 @@ export default async function HomePage({
         </Link>
 
         {user.role === "OWNER" && (
-          <Link
-            href="/users"
-            className="rounded-lg border p-5 hover:bg-gray-50"
-          >
-            <h2 className="font-semibold">User Management</h2>
-            <p className="text-sm text-gray-500">
-              Create and manage system users
-            </p>
-          </Link>
-        )}
+          
+  <>
+    <Link
+      href="/users"
+      className="rounded-lg border p-5 hover:bg-gray-50"
+    >
+      <h2 className="font-semibold">User Management</h2>
+      <p className="text-sm text-gray-500">
+        Create and manage permanent system users
+      </p>
+    </Link>
+
+    <Link
+      href="/seasonal-workers"
+      className="rounded-lg border p-5 hover:bg-gray-50"
+    >
+      <h2 className="font-semibold">Seasonal Worker Management</h2>
+      <p className="text-sm text-gray-500">
+        Register workers, manage assignments, PINs, and permissions
+      </p>
+    </Link>
+  </>
+)}
+        
       </section>
     </main>
   );

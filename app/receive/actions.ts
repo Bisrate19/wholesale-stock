@@ -15,6 +15,8 @@ export async function receiveAction(formData: FormData) {
     bottles: Number(formData.get("bottles") || 0),
     note: String(formData.get("note") ?? "").trim() || undefined,
     createdById: user.id,
+    seasonalWorkerId: user.seasonalWorkerId,
+    seasonalAssignmentId: user.seasonalAssignmentId,
   });
 
   redirect("/stock");

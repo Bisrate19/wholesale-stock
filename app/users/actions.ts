@@ -18,23 +18,6 @@ async function requireOwner() {
   return user;
 }
 
-async function logActivity(
-  userId: string,
-  action: string,
-  entityId: string,
-  details: Record<string, string | boolean>,
-) {
-  await db.activityLog.create({
-    data: {
-      userId,
-      action,
-      entityType: "USER",
-      entityId,
-      details,
-    },
-  });
-}
-
 function isValidUsername(username: string) {
   return /^[a-zA-Z0-9._-]{3,30}$/.test(username);
 }
@@ -75,20 +58,30 @@ export async function createUserAction(formData: FormData) {
   const passwordHash = await hash(password, 12);
 
   try {
-    const newUser = await db.user.create({
-      data: {
-        name,
-        username,
-        passwordHash,
-        role: roleValue as UserRole,
-        active: true,
-      },
-    });
+    await db.$transaction(async (tx) => {
+      const newUser = await tx.user.create({
+        data: {
+          name,
+          username,
+          passwordHash,
+          role: roleValue as UserRole,
+          active: true,
+        },
+      });
 
-    await logActivity(actor.id, "USER_CREATED", newUser.id, {
-      name,
-      username,
-      role: roleValue,
+      await tx.activityLog.create({
+        data: {
+          userId: actor.id,
+          action: "USER_CREATED",
+          entityType: "USER",
+          entityId: newUser.id,
+          details: {
+            name,
+            username,
+            role: roleValue,
+          },
+        },
+      });
     });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
@@ -119,6 +112,7 @@ export async function changeUserRoleAction(formData: FormData) {
       name: true,
       username: true,
       role: true,
+      isTemporary: true,
     },
   });
 
@@ -126,7 +120,11 @@ export async function changeUserRoleAction(formData: FormData) {
     redirect("/users?error=notfound");
   }
 
-  if (target.role === "OWNER") {
+  if (target.role === "OWNER" || target.isTemporary) {
+    redirect("/users?error=protected");
+  }
+
+  if (target.role === "SEASONAL_WORKER") {
     redirect("/users?error=protected");
   }
 
@@ -134,15 +132,30 @@ export async function changeUserRoleAction(formData: FormData) {
     redirect("/users");
   }
 
-  await db.user.update({
-    where: { id: target.id },
-    data: { role: roleValue as UserRole },
-  });
+  await db.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: target.id },
+      data: { role: roleValue as UserRole },
+    });
 
-  await logActivity(actor.id, "USER_ROLE_CHANGED", target.id, {
-    username: target.username,
-    oldRole: target.role,
-    newRole: roleValue,
+    // Force a fresh login with the new role.
+    await tx.session.deleteMany({
+      where: { userId: target.id },
+    });
+
+    await tx.activityLog.create({
+      data: {
+        userId: actor.id,
+        action: "USER_ROLE_CHANGED",
+        entityType: "USER",
+        entityId: target.id,
+        details: {
+          username: target.username,
+          oldRole: target.role,
+          newRole: roleValue,
+        },
+      },
+    });
   });
 
   revalidatePath("/users");
@@ -166,6 +179,7 @@ export async function toggleUserActiveAction(formData: FormData) {
       username: true,
       role: true,
       active: true,
+      isTemporary: true,
     },
   });
 
@@ -173,7 +187,11 @@ export async function toggleUserActiveAction(formData: FormData) {
     redirect("/users?error=notfound");
   }
 
-  if (target.role === "OWNER") {
+  if (
+    target.role === "OWNER" ||
+    target.role === "SEASONAL_WORKER" ||
+    target.isTemporary
+  ) {
     redirect("/users?error=protected");
   }
 
@@ -183,27 +201,30 @@ export async function toggleUserActiveAction(formData: FormData) {
 
   const newActiveStatus = !target.active;
 
-  await db.user.update({
-    where: { id: target.id },
-    data: { active: newActiveStatus },
-  });
+  await db.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: target.id },
+      data: { active: newActiveStatus },
+    });
 
-  // Remove all existing sessions when an account is deactivated.
-  if (!newActiveStatus) {
-    await db.session.deleteMany({
+    // Invalidate all sessions when account status changes.
+    await tx.session.deleteMany({
       where: { userId: target.id },
     });
-  }
 
-  await logActivity(
-    actor.id,
-    newActiveStatus ? "USER_ACTIVATED" : "USER_DEACTIVATED",
-    target.id,
-    {
-      username: target.username,
-      active: newActiveStatus,
-    },
-  );
+    await tx.activityLog.create({
+      data: {
+        userId: actor.id,
+        action: newActiveStatus ? "USER_ACTIVATED" : "USER_DEACTIVATED",
+        entityType: "USER",
+        entityId: target.id,
+        details: {
+          username: target.username,
+          active: newActiveStatus,
+        },
+      },
+    });
+  });
 
   revalidatePath("/users");
   redirect(
