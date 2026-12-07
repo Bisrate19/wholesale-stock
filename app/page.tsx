@@ -5,7 +5,7 @@ import { logoutAction } from "@/app/login/actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage({
+export default async function DashboardPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
@@ -13,101 +13,166 @@ export default async function HomePage({
   const user = await requirePermission("dashboard:view");
   const { error } = await searchParams;
 
+  const isOwner = user.role === "OWNER";
+  const canSeeProducts = user.role !== "ENCODER";
+
+  const cardClass =
+    "group rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md";
+
   return (
-    <main className="mx-auto max-w-4xl p-6">
-      <header className="mb-8 flex items-center justify-between border-b pb-4">
-        <div>
-          <h1 className="text-2xl font-bold">
-            Tamrat Zemariam
-          </h1>
-          <p className="text-sm text-gray-500">
-            Wholesale Management System
-          </p>
-        </div>
+    <main className="min-h-screen bg-gray-50 p-6">
+      <div className="mx-auto max-w-6xl">
 
-        <form action={logoutAction}>
-          <button className="rounded bg-gray-900 px-4 py-2 text-white">
-            Logout
-          </button>
-        </form>
-      </header>
-
-      {error === "forbidden" && (
-        <p className="mb-4 rounded bg-red-50 p-3 text-red-700">
-          You do not have permission to access that feature.
-        </p>
-      )}
-
-      <section className="mb-8">
-        <h2 className="text-xl font-semibold">
-          Welcome, {user.name}
-        </h2>
-        <p className="text-gray-600">
-          Role: {user.role}
-        </p>
-      </section>
-
-      <section className="grid gap-4 sm:grid-cols-2">
-        <Link
-          href="/stock"
-          className="rounded-lg border p-5 hover:bg-gray-50"
-        >
-          <h2 className="font-semibold">Stock</h2>
-          <p className="text-sm text-gray-500">
-            View current stock levels
-          </p>
-        </Link>
-
-        {user.role !== "ENCODER" && (
-          <Link
-            href="/products"
-            className="rounded-lg border p-5 hover:bg-gray-50"
-          >
-            <h2 className="font-semibold">Products</h2>
-            <p className="text-sm text-gray-500">
-              Manage products and categories
+        {/* HEADER */}
+        <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight text-gray-900">
+              Tamrat Zemariam
+            </h1>
+            <p className="mt-1 text-gray-500">
+              Wholesale Management System
             </p>
-          </Link>
+          </div>
+
+          <form action={logoutAction}>
+            <button
+              type="submit"
+              className="rounded-lg border border-red-200 bg-white px-5 py-2.5 font-medium text-red-700 transition hover:bg-red-50"
+            >
+              Logout
+            </button>
+          </form>
+        </header>
+
+        {/* PERMISSION MESSAGE */}
+        {error === "forbidden" && (
+          <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
+            You do not have permission to access that feature.
+          </div>
         )}
 
-        <Link
-          href="/receive"
-          className="rounded-lg border p-5 hover:bg-gray-50"
-        >
-          <h2 className="font-semibold">Receive stock</h2>
-          <p className="text-sm text-gray-500">
-            Record incoming stock
+        {/* WELCOME */}
+        <section className="mb-8 rounded-2xl bg-gray-900 p-7 text-white shadow-sm">
+          <p className="text-sm text-gray-300">
+            Welcome back
           </p>
-        </Link>
 
-        {user.role === "OWNER" && (
-          
-  <>
-    <Link
-      href="/users"
-      className="rounded-lg border p-5 hover:bg-gray-50"
-    >
-      <h2 className="font-semibold">User Management</h2>
-      <p className="text-sm text-gray-500">
-        Create and manage permanent system users
-      </p>
-    </Link>
+          <h2 className="mt-2 text-2xl font-semibold">
+            {user.name}
+          </h2>
 
-    <Link
-      href="/seasonal-workers"
-      className="rounded-lg border p-5 hover:bg-gray-50"
-    >
-      <h2 className="font-semibold">Seasonal Worker Management</h2>
-      <p className="text-sm text-gray-500">
-        Register workers, manage assignments, PINs, and permissions
-      </p>
+          <div className="mt-4 inline-flex rounded-full bg-white/10 px-4 py-1.5 text-sm text-gray-200">
+            {user.role.replaceAll("_", " ")}
+          </div>
+        </section>
 
-      
-    </Link>
-  </>
-)}
-        
-      </section>
+        {/* MANAGEMENT */}
+        <section>
+          <div className="mb-5">
+            <h2 className="text-xl font-semibold text-gray-900">
+              Management
+            </h2>
+            <p className="mt-1 text-sm text-gray-500">
+              Select a section to continue working.
+            </p>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+
+            {/* STOCK */}
+            <Link href="/stock" className={cardClass}>
+              <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                <span className="text-xl">▤</span>
+              </div>
+              <h3 className="text-lg font-semibold text-gray-900">
+                Stock
+              </h3>
+              <p className="mt-2 text-sm leading-6 text-gray-500">
+                View current stock balances and recent receiving history.
+              </p>
+              <p className="mt-4 text-sm font-medium text-blue-700">
+                Open Stock →
+              </p>
+            </Link>
+
+            {/* PRODUCTS */}
+            {canSeeProducts && (
+              <Link href="/products" className={cardClass}>
+                <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-purple-50 text-purple-700">
+                  <span className="text-xl">▦</span>
+                </div>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Products
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-gray-500">
+                  View and manage the products in your inventory.
+                </p>
+                <p className="mt-4 text-sm font-medium text-blue-700">
+                  Open Products →
+                </p>
+              </Link>
+            )}
+
+            {/* RECEIVE STOCK */}
+            <Link href="/receive" className={cardClass}>
+              <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-green-50 text-green-700">
+                <span className="text-xl">↓</span>
+              </div>
+              <h3 className="text-lg font-semibold text-gray-900">
+                Receive Stock
+              </h3>
+              <p className="mt-2 text-sm leading-6 text-gray-500">
+                Record incoming products and update warehouse stock.
+              </p>
+              <p className="mt-4 text-sm font-medium text-blue-700">
+                Open Receiving →
+              </p>
+            </Link>
+
+            {/* OWNER ONLY */}
+            {isOwner && (
+              <>
+                <Link href="/users" className={cardClass}>
+                  <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-orange-50 text-orange-700">
+                    <span className="text-xl">♙</span>
+                  </div>
+                  <h3 className="text-lg font-semibold text-gray-900">
+                    User Management
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-gray-500">
+                    Create users and manage their system access.
+                  </p>
+                  <p className="mt-4 text-sm font-medium text-blue-700">
+                    Manage Users →
+                  </p>
+                </Link>
+
+                <Link href="/seasonal-workers" className={cardClass}>
+                  <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+                    <span className="text-xl">♧</span>
+                  </div>
+                  <h3 className="text-lg font-semibold text-gray-900">
+                    Seasonal Worker Management
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-gray-500">
+                    Register workers, manage assignments, and control the shared account.
+                  </p>
+                  <p className="mt-4 text-sm font-medium text-blue-700">
+                    Manage Workers →
+                  </p>
+                </Link>
+              </>
+            )}
+
+          </div>
+        </section>
+
+        {/* FOOTER */}
+        <footer className="mt-12 border-t border-gray-200 pt-5 text-center text-sm text-gray-400">
+          Tamrat Zemariam Wholesale Management System
+        </footer>
+
+      </div>
     </main>
   );
 }
