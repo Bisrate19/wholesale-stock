@@ -101,6 +101,8 @@ export default async function HomePage({
       <p className="text-sm text-gray-500">
         Register workers, manage assignments, PINs, and permissions
       </p>
+
+      
     </Link>
   </>
 )}
