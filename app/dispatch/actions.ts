@@ -2,26 +2,46 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { dispatchStock } from "@/lib/stock";
+import { dispatchMultipleStock } from "@/lib/stock";
 import { requirePermission } from "@/lib/require-auth";
 
 export async function dispatchAction(formData: FormData) {
   const user = await requirePermission("stock:dispatch");
 
-  let result: Awaited<ReturnType<typeof dispatchStock>>;
+  let items: {
+    productId: string;
+    crates: number;
+    bottles: number;
+  }[];
 
   try {
-    result = await dispatchStock({
-      productId: String(formData.get("productId") ?? ""),
+    const parsed = JSON.parse(
+      String(formData.get("itemsJson") ?? "[]"),
+    );
+
+    if (!Array.isArray(parsed)) {
+      throw new Error("Invalid dispatch product list.");
+    }
+
+    items = parsed.map((item: Record<string, unknown>) => ({
+      productId: String(item.productId ?? ""),
+      crates: Number(item.crates),
+      bottles: Number(item.bottles),
+    }));
+  } catch {
+    redirect("/dispatch?error=Invalid+dispatch+product+list.");
+  }
+
+  let result: Awaited<ReturnType<typeof dispatchMultipleStock>>;
+
+  try {
+    result = await dispatchMultipleStock({
+      items,
       locationId: String(formData.get("locationId") ?? ""),
-      crates: Number(formData.get("crates") || 0),
-      bottles: Number(formData.get("bottles") || 0),
       customerName:
-        String(formData.get("customerName") ?? "").trim() ||
-        undefined,
+        String(formData.get("customerName") ?? "").trim() || undefined,
       note:
-        String(formData.get("note") ?? "").trim() ||
-        undefined,
+        String(formData.get("note") ?? "").trim() || undefined,
       createdById: user.id,
       seasonalWorkerId: user.seasonalWorkerId,
       seasonalAssignmentId: user.seasonalAssignmentId,
@@ -37,7 +57,7 @@ export async function dispatchAction(formData: FormData) {
 
   redirect(
     `/dispatch?success=1&reference=${encodeURIComponent(
-      result.referenceNo
-    )}`
+      result.referenceNo,
+    )}`,
   );
 }

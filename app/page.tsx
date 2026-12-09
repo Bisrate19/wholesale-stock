@@ -1,7 +1,7 @@
 
 import Link from "next/link";
 import {
-  requirePermission,
+  requireAuth,
   getUserPermissions,
 } from "@/lib/require-auth";
 import { logoutAction } from "@/app/login/actions";
@@ -13,7 +13,9 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  const user = await requirePermission("dashboard:view");
+  // Allow every authenticated user to reach the dashboard,
+  // even if they do not have dashboard:view.
+  const user = await requireAuth();
   const permissions = await getUserPermissions(user);
   const { error } = await searchParams;
 

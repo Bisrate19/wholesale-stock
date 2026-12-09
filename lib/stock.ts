@@ -450,3 +450,301 @@ export async function dispatchStock(input: DispatchInput) {
     };
   });
 }
+
+type MultiDispatchItemInput = {
+  productId: string;
+  crates: number;
+  bottles: number;
+};
+
+type MultiDispatchInput = {
+  items: MultiDispatchItemInput[];
+  locationId: string;
+  createdById: string;
+  customerName?: string;
+  seasonalWorkerId?: string | null;
+  seasonalAssignmentId?: string | null;
+  note?: string;
+};
+
+export async function dispatchMultipleStock(input: MultiDispatchInput) {
+  const {
+    items,
+    locationId,
+    createdById,
+    customerName,
+    seasonalWorkerId,
+    seasonalAssignmentId,
+    note,
+  } = input;
+
+  if (!createdById || !locationId) {
+    throw new Error("Please select a warehouse and authenticate the user.");
+  }
+
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error("Add at least one product to the dispatch.");
+  }
+
+  if (Boolean(seasonalWorkerId) !== Boolean(seasonalAssignmentId)) {
+    throw new Error("Incomplete seasonal worker identity.");
+  }
+
+  // Validate every submitted row before starting the transaction.
+  const productIds = new Set<string>();
+
+  for (const item of items) {
+    if (!item.productId) {
+      throw new Error("Select a product for every dispatch row.");
+    }
+
+    if (productIds.has(item.productId)) {
+      throw new Error("A product can only appear once in one dispatch.");
+    }
+
+    productIds.add(item.productId);
+
+    if (
+      !Number.isSafeInteger(item.crates) ||
+      !Number.isSafeInteger(item.bottles) ||
+      item.crates < 0 ||
+      item.bottles < 0
+    ) {
+      throw new Error("Crates and bottles must be whole numbers, 0 or more.");
+    }
+
+    if (item.crates === 0 && item.bottles === 0) {
+      throw new Error("Every selected product must have a quantity.");
+    }
+  }
+
+  return db.$transaction(async (tx) => {
+    // Recheck seasonal assignment inside the transaction.
+    if (seasonalWorkerId && seasonalAssignmentId) {
+      const assignment = await tx.seasonalWorkerAssignment.findFirst({
+        where: {
+          id: seasonalAssignmentId,
+          workerId: seasonalWorkerId,
+          accountUserId: createdById,
+          endedAt: null,
+          worker: {
+            active: true,
+          },
+          accountUser: {
+            active: true,
+            role: "SEASONAL_WORKER",
+          },
+        },
+        select: { id: true },
+      });
+
+      if (!assignment) {
+        throw new Error(
+          "The seasonal worker assignment is no longer active.",
+        );
+      }
+    }
+
+    const location = await tx.location.findFirst({
+      where: {
+        id: locationId,
+        type: "WAREHOUSE",
+        active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
+    if (!location) {
+      throw new Error("Invalid or inactive warehouse.");
+    }
+
+    // Ordinary dispatch must not include wine products.
+    const products = await tx.product.findMany({
+      where: {
+        id: { in: [...productIds] },
+        active: true,
+        isWine: false,
+      },
+      select: {
+        id: true,
+        name: true,
+        bottlesPerCrate: true,
+      },
+    });
+
+    if (products.length !== productIds.size) {
+      throw new Error(
+        "One or more products are unavailable or belong to the wine workflow.",
+      );
+    }
+
+    const productMap = new Map(
+      products.map((product) => [product.id, product]),
+    );
+
+    const preparedItems = items.map((item) => {
+      const product = productMap.get(item.productId);
+
+      if (!product) {
+        throw new Error("A selected product could not be found.");
+      }
+
+      if (
+        !Number.isSafeInteger(product.bottlesPerCrate) ||
+        product.bottlesPerCrate <= 0
+      ) {
+        throw new Error(
+          `Invalid bottles-per-crate configuration for ${product.name}.`,
+        );
+      }
+
+      const total =
+        item.crates * product.bottlesPerCrate + item.bottles;
+
+      if (
+        !Number.isSafeInteger(total) ||
+        total <= 0 ||
+        total > MAX_DB_INT
+      ) {
+        throw new Error(`Invalid quantity for ${product.name}.`);
+      }
+
+      return {
+        product,
+        crates: item.crates,
+        bottles: item.bottles,
+        total,
+      };
+    });
+
+    // Create one dispatch record for the complete customer order.
+    const referenceNo =
+      `DSP-${Date.now()}-${randomUUID().slice(0, 8).toUpperCase()}`;
+
+    const confirmedAt = new Date();
+
+    const dispatch = await tx.dispatch.create({
+      data: {
+        referenceNo,
+        customerName: customerName?.trim() || null,
+        note: note?.trim() || null,
+        status: "CONFIRMED",
+        createdById,
+        confirmedById: createdById,
+        confirmedAt,
+      },
+    });
+
+    const movementDetails = [];
+
+    // Every deduction is part of this same database transaction.
+    for (const item of preparedItems) {
+      const deduction = await tx.stockLevel.updateMany({
+        where: {
+          productId: item.product.id,
+          locationId,
+          quantity: {
+            gte: item.total,
+          },
+        },
+        data: {
+          quantity: {
+            decrement: item.total,
+          },
+        },
+      });
+
+      if (deduction.count !== 1) {
+        const currentLevel = await tx.stockLevel.findUnique({
+          where: {
+            productId_locationId: {
+              productId: item.product.id,
+              locationId,
+            },
+          },
+          select: { quantity: true },
+        });
+
+        const available = currentLevel?.quantity ?? 0;
+
+        if (available === 0) {
+          throw new Error(
+            `No stock is available for ${item.product.name} in this warehouse.`,
+          );
+        }
+
+        throw new Error(
+          `Insufficient stock for ${item.product.name}. Available: ${available} bottles; requested: ${item.total} bottles.`,
+        );
+      }
+
+      await tx.dispatchItem.create({
+        data: {
+          dispatchId: dispatch.id,
+          productId: item.product.id,
+          quantity: item.total,
+        },
+      });
+
+      const movement = await tx.stockMovement.create({
+        data: {
+          type: "DISPATCH",
+          quantity: item.total,
+          note: note?.trim() || null,
+          productId: item.product.id,
+          fromLocationId: locationId,
+          createdById,
+          dispatchId: dispatch.id,
+        },
+      });
+
+      movementDetails.push({
+        productId: item.product.id,
+        productName: item.product.name,
+        crates: item.crates,
+        bottles: item.bottles,
+        bottlesPerCrate: item.product.bottlesPerCrate,
+        totalBottles: item.total,
+        movementId: movement.id,
+      });
+    }
+
+    // One audit record identifies the complete order and its performer.
+    await tx.activityLog.create({
+      data: {
+        userId: createdById,
+        seasonalWorkerId: seasonalWorkerId ?? null,
+        seasonalAssignmentId: seasonalAssignmentId ?? null,
+        action: "STOCK_DISPATCHED",
+        entityType: "DISPATCH",
+        entityId: dispatch.id,
+        details: {
+          referenceNo,
+          locationId,
+          locationName: location.name,
+          customerName: customerName?.trim() || null,
+          items: movementDetails,
+          totalProducts: movementDetails.length,
+          totalBottles: movementDetails.reduce(
+            (sum, item) => sum + item.totalBottles,
+            0,
+          ),
+          note: note?.trim() || null,
+        },
+      },
+    });
+
+    return {
+      dispatchId: dispatch.id,
+      referenceNo,
+      totalProducts: movementDetails.length,
+      totalBottles: movementDetails.reduce(
+        (sum, item) => sum + item.totalBottles,
+        0,
+      ),
+    };
+  });
+}
