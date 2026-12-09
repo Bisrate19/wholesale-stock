@@ -21,7 +21,7 @@ export default async function DispatchPage({
 
   const params = await searchParams;
 
-  const [products, locations, stockLevels] = await Promise.all([
+  const [products, warehouses] = await Promise.all([
     db.product.findMany({
       where: {
         active: true,
@@ -32,7 +32,9 @@ export default async function DispatchPage({
         name: true,
         bottlesPerCrate: true,
       },
-      orderBy: { name: "asc" },
+      orderBy: {
+        name: "asc",
+      },
     }),
 
     db.location.findMany({
@@ -42,47 +44,44 @@ export default async function DispatchPage({
       },
       select: {
         id: true,
-        name: true,
-      },
-      orderBy: { name: "asc" },
-    }),
-
-    db.stockLevel.findMany({
-      where: {
-        product: {
-          active: true,
-          isWine: false,
-        },
-        location: {
-          type: "WAREHOUSE",
-          active: true,
-        },
-      },
-      include: {
-        product: {
-          select: {
-            name: true,
-            bottlesPerCrate: true,
-          },
-        },
-        location: {
-          select: {
-            name: true,
-          },
-        },
-      },
-      orderBy: {
-        product: { name: "asc" },
       },
     }),
   ]);
+
+  const warehouseId =
+    warehouses.length === 1 ? warehouses[0].id : "";
+
+  const stockLevels = warehouseId
+    ? await db.stockLevel.findMany({
+        where: {
+          locationId: warehouseId,
+          product: {
+            active: true,
+            isWine: false,
+          },
+        },
+        include: {
+          product: {
+            select: {
+              name: true,
+              bottlesPerCrate: true,
+            },
+          },
+        },
+        orderBy: {
+          product: {
+            name: "asc",
+          },
+        },
+      })
+    : [];
 
   const productsWithStock = products.map((product) => {
     const stockByLocation: Record<string, number> = {};
 
     for (const level of stockLevels) {
       if (level.productId === product.id) {
-        stockByLocation[level.locationId] = level.quantity;
+        stockByLocation[warehouseId] = level.quantity;
       }
     }
 
@@ -105,7 +104,10 @@ export default async function DispatchPage({
           </p>
         </div>
 
-        <Link href="/" className="text-blue-700 underline">
+        <Link
+          href="/"
+          className="text-blue-700 underline"
+        >
           Dashboard
         </Link>
       </header>
@@ -121,24 +123,35 @@ export default async function DispatchPage({
           </p>
 
           <p className="mt-1 text-sm">
-            All products in this order have been deducted from
-            warehouse stock.
+            All products in this order have been deducted from stock.
           </p>
         </div>
       )}
 
       {params.error && (
         <div className="rounded border border-red-300 bg-red-50 p-4 text-red-800">
-          <p className="font-semibold">Dispatch failed</p>
-          <p className="mt-1 text-sm">{params.error}</p>
+          <p className="font-semibold">
+            Dispatch failed
+          </p>
+
+          <p className="mt-1 text-sm">
+            {params.error}
+          </p>
         </div>
       )}
 
-      {/* CURRENT WAREHOUSE STOCK - COMPACT SCROLLABLE PANEL */}
+      {warehouses.length !== 1 && (
+        <div className="rounded border border-yellow-300 bg-yellow-50 p-4 text-sm text-yellow-900">
+          {warehouses.length === 0
+            ? "No active warehouse is configured."
+            : "More than one active warehouse exists. Please contact the owner."}
+        </div>
+      )}
+
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">
-            Current Warehouse Stock
+            Current Stock
           </h2>
 
           <span className="text-xs text-gray-500">
@@ -146,16 +159,15 @@ export default async function DispatchPage({
           </span>
         </div>
 
-        {stockLevels.length === 0 ? (
+        {warehouses.length === 1 && stockLevels.length === 0 ? (
           <p className="text-sm text-gray-500">
-            No warehouse stock balances found.
+            No stock balances found.
           </p>
-        ) : (
+        ) : stockLevels.length > 0 ? (
           <div className="max-h-[260px] overflow-y-auto overflow-x-auto rounded-lg border">
             <table className="w-full border-collapse text-sm">
               <thead className="sticky top-0 z-10 bg-gray-100">
                 <tr className="border-b text-left">
-                  <th className="p-3">Warehouse</th>
                   <th className="p-3">Product</th>
                   <th className="p-3">Crates</th>
                   <th className="p-3">Bottles</th>
@@ -164,11 +176,10 @@ export default async function DispatchPage({
 
               <tbody>
                 {stockLevels.map((level) => (
-                  <tr key={level.id} className="border-b last:border-0">
-                    <td className="p-3">
-                      {level.location.name}
-                    </td>
-
+                  <tr
+                    key={level.id}
+                    className="border-b last:border-0"
+                  >
                     <td className="p-3 font-medium">
                       {level.product.name}
                     </td>
@@ -189,24 +200,17 @@ export default async function DispatchPage({
               </tbody>
             </table>
           </div>
-        )}
+        ) : null}
       </section>
 
-      {/* DISPATCH FORM */}
-      {products.length === 0 || locations.length === 0 ? (
+      {products.length === 0 ? (
         <div className="rounded border border-yellow-300 bg-yellow-50 p-4 text-yellow-900">
-          {products.length === 0 && (
-            <p>No active non-wine products are available.</p>
-          )}
-
-          {locations.length === 0 && (
-            <p>No active warehouses are available.</p>
-          )}
+          No active non-wine products are available.
         </div>
-      ) : (
+      ) : warehouses.length !== 1 ? null : (
         <DispatchForm
           products={productsWithStock}
-          locations={locations}
+          warehouseId={warehouseId}
         />
       )}
     </main>

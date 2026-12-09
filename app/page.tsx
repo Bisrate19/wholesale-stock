@@ -82,20 +82,37 @@ export default async function DashboardPage({
 
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {canViewStock && (
-              <Link href="/stock" className={cardClass}>
-                <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
-                  <span className="text-xl">S</span>
-                </div>
-                <h3 className="text-lg font-semibold text-gray-900">
-                  Stock
-                </h3>
-                <p className="mt-2 text-sm leading-6 text-gray-500">
-                  View current stock balances and recent stock movements.
-                </p>
-                <p className="mt-4 text-sm font-medium text-blue-700">
-                  Open Stock →
-                </p>
-              </Link>
+              <>
+                <Link href="/stock" className={cardClass}>
+                  <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                    <span className="text-xl">S</span>
+                  </div>
+                  <h3 className="text-lg font-semibold text-gray-900">
+                    Stock
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-gray-500">
+                    View current stock balances and recent stock movements.
+                  </p>
+                  <p className="mt-4 text-sm font-medium text-blue-700">
+                    Open Stock →
+                  </p>
+                </Link>
+
+                <Link href="/reports" className={cardClass}>
+                  <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
+                    <span className="text-xl">R</span>
+                  </div>
+                  <h3 className="text-lg font-semibold text-gray-900">
+                    Stock Reports
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-gray-500">
+                    Review warehouse balances, receiving history, and dispatch reports.
+                  </p>
+                  <p className="mt-4 text-sm font-medium text-blue-700">
+                    Open Reports →
+                  </p>
+                </Link>
+              </>
             )}
 
             {canViewProducts && (

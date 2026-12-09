@@ -8,6 +8,8 @@ type ReceiveInput = {
   crates: number;
   bottles: number;
   createdById: string;
+  supplierName?: string;
+  driverName?: string;
   seasonalWorkerId?: string | null;
   seasonalAssignmentId?: string | null;
   note?: string;
@@ -20,12 +22,71 @@ type DispatchInput = {
   bottles: number;
   createdById: string;
   customerName?: string;
+  driverName?: string;
   seasonalWorkerId?: string | null;
   seasonalAssignmentId?: string | null;
   note?: string;
 };
 
 const MAX_DB_INT = 2_147_483_647;
+
+function createReference(prefix: "RCV" | "DSP") {
+  return `${prefix}-${Date.now()}-${randomUUID()
+    .slice(0, 8)
+    .toUpperCase()}`;
+}
+
+async function verifySeasonalAssignment(
+  tx: Parameters<Parameters<typeof db.$transaction>[0]>[0],
+  input: {
+    createdById: string;
+    seasonalWorkerId?: string | null;
+    seasonalAssignmentId?: string | null;
+  },
+) {
+  const {
+    createdById,
+    seasonalWorkerId,
+    seasonalAssignmentId,
+  } = input;
+
+  if (Boolean(seasonalWorkerId) !== Boolean(seasonalAssignmentId)) {
+    throw new Error("Incomplete seasonal worker identity.");
+  }
+
+  if (!seasonalWorkerId || !seasonalAssignmentId) {
+    return;
+  }
+
+  const assignment = await tx.seasonalWorkerAssignment.findFirst({
+    where: {
+      id: seasonalAssignmentId,
+      workerId: seasonalWorkerId,
+      accountUserId: createdById,
+      endedAt: null,
+      worker: {
+        active: true,
+      },
+      accountUser: {
+        active: true,
+        role: "SEASONAL_WORKER",
+      },
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  if (!assignment) {
+    throw new Error(
+      "The seasonal worker assignment is no longer active.",
+    );
+  }
+}
+
+// ==========================================
+// STOCK RECEIVING
+// ==========================================
 
 export async function receiveStock(input: ReceiveInput) {
   const {
@@ -34,19 +95,22 @@ export async function receiveStock(input: ReceiveInput) {
     crates,
     bottles,
     createdById,
+    supplierName,
+    driverName,
     seasonalWorkerId,
     seasonalAssignmentId,
     note,
   } = input;
 
-  // Validate quantity inputs.
   if (
     !Number.isSafeInteger(crates) ||
     !Number.isSafeInteger(bottles) ||
     crates < 0 ||
     bottles < 0
   ) {
-    throw new Error("Crates and bottles must be whole numbers, 0 or more.");
+    throw new Error(
+      "Crates and bottles must be whole numbers, 0 or more.",
+    );
   }
 
   if (!productId || !locationId) {
@@ -57,41 +121,13 @@ export async function receiveStock(input: ReceiveInput) {
     throw new Error("An authenticated user is required.");
   }
 
-  // Seasonal worker identity must be complete.
   if (Boolean(seasonalWorkerId) !== Boolean(seasonalAssignmentId)) {
     throw new Error("Incomplete seasonal worker identity.");
   }
 
   return db.$transaction(async (tx) => {
-    // Verify that the seasonal worker is still assigned to the shared account.
-    if (seasonalWorkerId && seasonalAssignmentId) {
-      const assignment = await tx.seasonalWorkerAssignment.findFirst({
-        where: {
-          id: seasonalAssignmentId,
-          workerId: seasonalWorkerId,
-          accountUserId: createdById,
-          endedAt: null,
-          worker: {
-            active: true,
-          },
-          accountUser: {
-            active: true,
-            role: "SEASONAL_WORKER",
-          },
-        },
-        select: {
-          id: true,
-        },
-      });
+    await verifySeasonalAssignment(tx, input);
 
-      if (!assignment) {
-        throw new Error(
-          "The seasonal worker assignment is no longer active."
-        );
-      }
-    }
-
-    // Only active products can receive stock.
     const product = await tx.product.findFirst({
       where: {
         id: productId,
@@ -103,7 +139,6 @@ export async function receiveStock(input: ReceiveInput) {
       throw new Error("Product not found or inactive.");
     }
 
-    // Validate product crate configuration.
     if (
       !Number.isSafeInteger(product.bottlesPerCrate) ||
       product.bottlesPerCrate <= 0
@@ -111,7 +146,6 @@ export async function receiveStock(input: ReceiveInput) {
       throw new Error("Invalid bottles-per-crate configuration.");
     }
 
-    // Only active warehouse locations can receive stock.
     const location = await tx.location.findFirst({
       where: {
         id: locationId,
@@ -128,7 +162,6 @@ export async function receiveStock(input: ReceiveInput) {
       throw new Error("Invalid or inactive warehouse location.");
     }
 
-    // Convert crates and extra bottles into total bottles.
     const total = crates * product.bottlesPerCrate + bottles;
 
     if (
@@ -139,7 +172,6 @@ export async function receiveStock(input: ReceiveInput) {
       throw new Error("Invalid or excessive stock quantity.");
     }
 
-    // Check whether the existing balance can safely be increased.
     const existingLevel = await tx.stockLevel.findUnique({
       where: {
         productId_locationId: {
@@ -154,23 +186,50 @@ export async function receiveStock(input: ReceiveInput) {
       existingLevel.quantity > MAX_DB_INT - total
     ) {
       throw new Error(
-        "Stock balance would exceed the maximum allowed quantity."
+        "Stock balance would exceed the maximum allowed quantity.",
       );
     }
 
-    // Record the stock movement.
+    const referenceNo = createReference("RCV");
+    const confirmedAt = new Date();
+
+    // Create the receiving record.
+    const receiving = await tx.receiving.create({
+      data: {
+        referenceNo,
+        supplierName: supplierName?.trim() || null,
+        driverName: driverName?.trim() || null,
+        note: note?.trim() || null,
+        status: "CONFIRMED",
+        createdById,
+        confirmedById: createdById,
+        confirmedAt,
+      },
+    });
+
+    // Record the received product and quantity.
+    await tx.receivingItem.create({
+      data: {
+        receivingId: receiving.id,
+        productId,
+        quantity: total,
+      },
+    });
+
+    // Record the stock movement linked to the receiving record.
     const movement = await tx.stockMovement.create({
       data: {
         type: "RECEIVE",
         quantity: total,
-        note,
+        note: note?.trim() || null,
         productId,
         toLocationId: locationId,
         createdById,
+        receivingId: receiving.id,
       },
     });
 
-    // Update the warehouse stock balance.
+    // Update warehouse stock.
     await tx.stockLevel.upsert({
       where: {
         productId_locationId: {
@@ -190,8 +249,7 @@ export async function receiveStock(input: ReceiveInput) {
       },
     });
 
-    // Record who performed the receiving and, when applicable,
-    // which seasonal worker was using the shared account.
+    // Record who performed the receiving operation.
     await tx.activityLog.create({
       data: {
         userId: createdById,
@@ -201,25 +259,33 @@ export async function receiveStock(input: ReceiveInput) {
         entityType: "STOCK_MOVEMENT",
         entityId: movement.id,
         details: {
+          referenceNo,
+          receivingId: receiving.id,
           productId,
           productName: product.name,
           locationId,
           locationName: location.name,
+          supplierName: supplierName?.trim() || null,
+          driverName: driverName?.trim() || null,
           crates,
           bottles,
           totalBottles: total,
           bottlesPerCrate: product.bottlesPerCrate,
-          note: note ?? null,
+          note: note?.trim() || null,
         },
       },
     });
 
-    return total;
+    return {
+      receivingId: receiving.id,
+      referenceNo,
+      totalBottles: total,
+    };
   });
 }
 
 // ==========================================
-// STOCK DISPATCH
+// SINGLE-PRODUCT STOCK DISPATCH
 // ==========================================
 
 export async function dispatchStock(input: DispatchInput) {
@@ -230,19 +296,21 @@ export async function dispatchStock(input: DispatchInput) {
     bottles,
     createdById,
     customerName,
+    driverName,
     seasonalWorkerId,
     seasonalAssignmentId,
     note,
   } = input;
 
-  // Validate quantities.
   if (
     !Number.isSafeInteger(crates) ||
     !Number.isSafeInteger(bottles) ||
     crates < 0 ||
     bottles < 0
   ) {
-    throw new Error("Crates and bottles must be whole numbers, 0 or more.");
+    throw new Error(
+      "Crates and bottles must be whole numbers, 0 or more.",
+    );
   }
 
   if (!productId || !locationId) {
@@ -258,35 +326,8 @@ export async function dispatchStock(input: DispatchInput) {
   }
 
   return db.$transaction(async (tx) => {
-    // Verify the seasonal worker's active assignment.
-    if (seasonalWorkerId && seasonalAssignmentId) {
-      const assignment = await tx.seasonalWorkerAssignment.findFirst({
-        where: {
-          id: seasonalAssignmentId,
-          workerId: seasonalWorkerId,
-          accountUserId: createdById,
-          endedAt: null,
-          worker: {
-            active: true,
-          },
-          accountUser: {
-            active: true,
-            role: "SEASONAL_WORKER",
-          },
-        },
-        select: {
-          id: true,
-        },
-      });
+    await verifySeasonalAssignment(tx, input);
 
-      if (!assignment) {
-        throw new Error(
-          "The seasonal worker assignment is no longer active."
-        );
-      }
-    }
-
-    // Find an active product.
     const product = await tx.product.findFirst({
       where: {
         id: productId,
@@ -298,7 +339,6 @@ export async function dispatchStock(input: DispatchInput) {
       throw new Error("Product not found or inactive.");
     }
 
-    // Validate crate configuration.
     if (
       !Number.isSafeInteger(product.bottlesPerCrate) ||
       product.bottlesPerCrate <= 0
@@ -306,7 +346,6 @@ export async function dispatchStock(input: DispatchInput) {
       throw new Error("Invalid bottles-per-crate configuration.");
     }
 
-    // Only active warehouse locations can dispatch stock.
     const location = await tx.location.findFirst({
       where: {
         id: locationId,
@@ -323,7 +362,6 @@ export async function dispatchStock(input: DispatchInput) {
       throw new Error("Invalid or inactive warehouse location.");
     }
 
-    // Convert crates and bottles into total bottles.
     const total = crates * product.bottlesPerCrate + bottles;
 
     if (
@@ -334,7 +372,6 @@ export async function dispatchStock(input: DispatchInput) {
       throw new Error("Invalid or excessive dispatch quantity.");
     }
 
-    // Atomically deduct stock only when sufficient stock exists.
     const deduction = await tx.stockLevel.updateMany({
       where: {
         productId,
@@ -367,26 +404,35 @@ export async function dispatchStock(input: DispatchInput) {
 
       if (available === 0) {
         throw new Error(
-          "There is no stock available for this product in the selected warehouse."
+          "There is no stock available for this product in the selected warehouse.",
         );
       }
 
+      const availableCrates = Math.floor(
+        available / product.bottlesPerCrate,
+      );
+      const availableBottles =
+        available % product.bottlesPerCrate;
+
+      const requestedCrates = Math.floor(
+        total / product.bottlesPerCrate,
+      );
+      const requestedBottles =
+        total % product.bottlesPerCrate;
+
       throw new Error(
-        `Insufficient stock. Available: ${available} bottles. Requested: ${total} bottles.`
+        `Insufficient stock. Available: ${availableCrates} crates and ${availableBottles} bottles; requested: ${requestedCrates} crates and ${requestedBottles} bottles.`,
       );
     }
 
-    // Generate a unique dispatch reference.
-    const referenceNo =
-      `DSP-${Date.now()}-${randomUUID().slice(0, 8).toUpperCase()}`;
-
+    const referenceNo = createReference("DSP");
     const confirmedAt = new Date();
 
-    // Create the confirmed dispatch.
     const dispatch = await tx.dispatch.create({
       data: {
         referenceNo,
         customerName: customerName?.trim() || null,
+        driverName: driverName?.trim() || null,
         note: note?.trim() || null,
         status: "CONFIRMED",
         createdById,
@@ -395,7 +441,6 @@ export async function dispatchStock(input: DispatchInput) {
       },
     });
 
-    // Create the dispatch item.
     await tx.dispatchItem.create({
       data: {
         dispatchId: dispatch.id,
@@ -404,7 +449,6 @@ export async function dispatchStock(input: DispatchInput) {
       },
     });
 
-    // Record the stock movement.
     const movement = await tx.stockMovement.create({
       data: {
         type: "DISPATCH",
@@ -417,7 +461,6 @@ export async function dispatchStock(input: DispatchInput) {
       },
     });
 
-    // Record audit information, including the actual seasonal worker.
     await tx.activityLog.create({
       data: {
         userId: createdById,
@@ -433,6 +476,7 @@ export async function dispatchStock(input: DispatchInput) {
           locationId,
           locationName: location.name,
           customerName: customerName?.trim() || null,
+          driverName: driverName?.trim() || null,
           crates,
           bottles,
           totalBottles: total,
@@ -451,6 +495,10 @@ export async function dispatchStock(input: DispatchInput) {
   });
 }
 
+// ==========================================
+// MULTI-PRODUCT STOCK DISPATCH
+// ==========================================
+
 type MultiDispatchItemInput = {
   productId: string;
   crates: number;
@@ -462,24 +510,30 @@ type MultiDispatchInput = {
   locationId: string;
   createdById: string;
   customerName?: string;
+  driverName?: string;
   seasonalWorkerId?: string | null;
   seasonalAssignmentId?: string | null;
   note?: string;
 };
 
-export async function dispatchMultipleStock(input: MultiDispatchInput) {
+export async function dispatchMultipleStock(
+  input: MultiDispatchInput,
+) {
   const {
     items,
     locationId,
     createdById,
     customerName,
+    driverName,
     seasonalWorkerId,
     seasonalAssignmentId,
     note,
   } = input;
 
   if (!createdById || !locationId) {
-    throw new Error("Please select a warehouse and authenticate the user.");
+    throw new Error(
+      "Please select a warehouse and authenticate the user.",
+    );
   }
 
   if (!Array.isArray(items) || items.length === 0) {
@@ -490,7 +544,6 @@ export async function dispatchMultipleStock(input: MultiDispatchInput) {
     throw new Error("Incomplete seasonal worker identity.");
   }
 
-  // Validate every submitted row before starting the transaction.
   const productIds = new Set<string>();
 
   for (const item of items) {
@@ -499,7 +552,9 @@ export async function dispatchMultipleStock(input: MultiDispatchInput) {
     }
 
     if (productIds.has(item.productId)) {
-      throw new Error("A product can only appear once in one dispatch.");
+      throw new Error(
+        "A product can only appear once in one dispatch.",
+      );
     }
 
     productIds.add(item.productId);
@@ -510,40 +565,20 @@ export async function dispatchMultipleStock(input: MultiDispatchInput) {
       item.crates < 0 ||
       item.bottles < 0
     ) {
-      throw new Error("Crates and bottles must be whole numbers, 0 or more.");
+      throw new Error(
+        "Crates and bottles must be whole numbers, 0 or more.",
+      );
     }
 
     if (item.crates === 0 && item.bottles === 0) {
-      throw new Error("Every selected product must have a quantity.");
+      throw new Error(
+        "Every selected product must have a quantity.",
+      );
     }
   }
 
   return db.$transaction(async (tx) => {
-    // Recheck seasonal assignment inside the transaction.
-    if (seasonalWorkerId && seasonalAssignmentId) {
-      const assignment = await tx.seasonalWorkerAssignment.findFirst({
-        where: {
-          id: seasonalAssignmentId,
-          workerId: seasonalWorkerId,
-          accountUserId: createdById,
-          endedAt: null,
-          worker: {
-            active: true,
-          },
-          accountUser: {
-            active: true,
-            role: "SEASONAL_WORKER",
-          },
-        },
-        select: { id: true },
-      });
-
-      if (!assignment) {
-        throw new Error(
-          "The seasonal worker assignment is no longer active.",
-        );
-      }
-    }
+    await verifySeasonalAssignment(tx, input);
 
     const location = await tx.location.findFirst({
       where: {
@@ -561,10 +596,12 @@ export async function dispatchMultipleStock(input: MultiDispatchInput) {
       throw new Error("Invalid or inactive warehouse.");
     }
 
-    // Ordinary dispatch must not include wine products.
+    // Ordinary multi-product dispatch must not include wine.
     const products = await tx.product.findMany({
       where: {
-        id: { in: [...productIds] },
+        id: {
+          in: [...productIds],
+        },
         active: true,
         isWine: false,
       },
@@ -589,7 +626,9 @@ export async function dispatchMultipleStock(input: MultiDispatchInput) {
       const product = productMap.get(item.productId);
 
       if (!product) {
-        throw new Error("A selected product could not be found.");
+        throw new Error(
+          "A selected product could not be found.",
+        );
       }
 
       if (
@@ -609,7 +648,9 @@ export async function dispatchMultipleStock(input: MultiDispatchInput) {
         total <= 0 ||
         total > MAX_DB_INT
       ) {
-        throw new Error(`Invalid quantity for ${product.name}.`);
+        throw new Error(
+          `Invalid quantity for ${product.name}.`,
+        );
       }
 
       return {
@@ -620,16 +661,15 @@ export async function dispatchMultipleStock(input: MultiDispatchInput) {
       };
     });
 
-    // Create one dispatch record for the complete customer order.
-    const referenceNo =
-      `DSP-${Date.now()}-${randomUUID().slice(0, 8).toUpperCase()}`;
-
+    const referenceNo = createReference("DSP");
     const confirmedAt = new Date();
 
+    // One dispatch record for the complete customer order.
     const dispatch = await tx.dispatch.create({
       data: {
         referenceNo,
         customerName: customerName?.trim() || null,
+        driverName: driverName?.trim() || null,
         note: note?.trim() || null,
         status: "CONFIRMED",
         createdById,
@@ -638,9 +678,17 @@ export async function dispatchMultipleStock(input: MultiDispatchInput) {
       },
     });
 
-    const movementDetails = [];
+    const movementDetails: {
+      productId: string;
+      productName: string;
+      crates: number;
+      bottles: number;
+      bottlesPerCrate: number;
+      totalBottles: number;
+      movementId: string;
+    }[] = [];
 
-    // Every deduction is part of this same database transaction.
+    // All deductions and records are in the same transaction.
     for (const item of preparedItems) {
       const deduction = await tx.stockLevel.updateMany({
         where: {
@@ -665,7 +713,9 @@ export async function dispatchMultipleStock(input: MultiDispatchInput) {
               locationId,
             },
           },
-          select: { quantity: true },
+          select: {
+            quantity: true,
+          },
         });
 
         const available = currentLevel?.quantity ?? 0;
@@ -676,17 +726,21 @@ export async function dispatchMultipleStock(input: MultiDispatchInput) {
           );
         }
 
-       const crateSize = item.product.bottlesPerCrate;
+        const crateSize = item.product.bottlesPerCrate;
 
-const availableCrates = Math.floor(available / crateSize);
-const availableBottles = available % crateSize;
+        const availableCrates = Math.floor(
+          available / crateSize,
+        );
+        const availableBottles = available % crateSize;
 
-const requestedCrates = Math.floor(item.total / crateSize);
-const requestedBottles = item.total % crateSize;
+        const requestedCrates = Math.floor(
+          item.total / crateSize,
+        );
+        const requestedBottles = item.total % crateSize;
 
-throw new Error(
-  `Insufficient stock for ${item.product.name}. Available: ${availableCrates} crates and ${availableBottles} bottles; requested: ${requestedCrates} crates and ${requestedBottles} bottles.`,
-);
+        throw new Error(
+          `Insufficient stock for ${item.product.name}. Available: ${availableCrates} crates and ${availableBottles} bottles; requested: ${requestedCrates} crates and ${requestedBottles} bottles.`,
+        );
       }
 
       await tx.dispatchItem.create({
@@ -720,7 +774,7 @@ throw new Error(
       });
     }
 
-    // One audit record identifies the complete order and its performer.
+    // One audit record for the complete dispatch order.
     await tx.activityLog.create({
       data: {
         userId: createdById,
@@ -734,6 +788,7 @@ throw new Error(
           locationId,
           locationName: location.name,
           customerName: customerName?.trim() || null,
+          driverName: driverName?.trim() || null,
           items: movementDetails,
           totalProducts: movementDetails.length,
           totalBottles: movementDetails.reduce(

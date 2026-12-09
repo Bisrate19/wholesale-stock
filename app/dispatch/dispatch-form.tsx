@@ -4,11 +4,6 @@
 import { useState } from "react";
 import { dispatchAction } from "./actions";
 
-type Warehouse = {
-  id: string;
-  name: string;
-};
-
 type ProductOption = {
   id: string;
   name: string;
@@ -25,14 +20,13 @@ type DispatchRow = {
 
 type DispatchFormProps = {
   products: ProductOption[];
-  locations: Warehouse[];
+  warehouseId: string;
 };
 
 export default function DispatchForm({
   products,
-  locations,
+  warehouseId,
 }: DispatchFormProps) {
-  const [locationId, setLocationId] = useState("");
   const [rows, setRows] = useState<DispatchRow[]>([
     {
       rowId: 1,
@@ -41,6 +35,7 @@ export default function DispatchForm({
       bottles: 0,
     },
   ]);
+
   const [nextRowId, setNextRowId] = useState(2);
 
   function updateRow(
@@ -49,7 +44,9 @@ export default function DispatchForm({
   ) {
     setRows((current) =>
       current.map((row) =>
-        row.rowId === rowId ? { ...row, ...changes } : row,
+        row.rowId === rowId
+          ? { ...row, ...changes }
+          : row,
       ),
     );
   }
@@ -121,24 +118,6 @@ export default function DispatchForm({
         </h2>
 
         <label className="block">
-          From warehouse
-          <select
-            name="locationId"
-            required
-            value={locationId}
-            onChange={(event) => setLocationId(event.target.value)}
-            className={field}
-          >
-            <option value="">Select a warehouse</option>
-            {locations.map((location) => (
-              <option key={location.id} value={location.id}>
-                {location.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="block">
           Customer name (optional)
           <input
             name="customerName"
@@ -146,6 +125,17 @@ export default function DispatchForm({
             maxLength={200}
             className={field}
             placeholder="Enter customer or business name"
+          />
+        </label>
+
+        <label className="block">
+          Outgoing driver name
+          <input
+            name="driverName"
+            type="text"
+            maxLength={200}
+            className={field}
+            placeholder="Enter the driver's name"
           />
         </label>
       </section>
@@ -170,12 +160,14 @@ export default function DispatchForm({
             (item) => item.id === row.productId,
           );
 
-          const available = product && locationId
-            ? product.stockByLocation[locationId] ?? 0
+          const available = product
+            ? product.stockByLocation[warehouseId] ?? 0
             : 0;
 
           const availableCrates = product
-            ? Math.floor(available / product.bottlesPerCrate)
+            ? Math.floor(
+                available / product.bottlesPerCrate,
+              )
             : 0;
 
           const availableBottles = product
@@ -215,7 +207,9 @@ export default function DispatchForm({
                   }
                   className={field}
                 >
-                  <option value="">Select a product</option>
+                  <option value="">
+                    Select a product
+                  </option>
 
                   {products.map((item) => {
                     const usedByAnotherRow = rows.some(
@@ -305,7 +299,9 @@ export default function DispatchForm({
       </label>
 
       <section className="rounded-lg bg-gray-50 p-4">
-        <h2 className="font-semibold">Order summary</h2>
+        <h2 className="font-semibold">
+          Order summary
+        </h2>
 
         <div className="mt-2 flex justify-between text-sm">
           <span>Products selected</span>
@@ -326,7 +322,7 @@ export default function DispatchForm({
       <button
         type="submit"
         disabled={
-          !locationId ||
+          !warehouseId ||
           selectedRows.length === 0 ||
           selectedRows.length !== rows.length ||
           selectedRows.some(

@@ -2,6 +2,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
 import { dispatchMultipleStock } from "@/lib/stock";
 import { requirePermission } from "@/lib/require-auth";
 
@@ -32,14 +33,36 @@ export async function dispatchAction(formData: FormData) {
     redirect("/dispatch?error=Invalid+dispatch+product+list.");
   }
 
+  const warehouses = await db.location.findMany({
+    where: {
+      type: "WAREHOUSE",
+      active: true,
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  if (warehouses.length !== 1) {
+    redirect(
+      `/dispatch?error=${encodeURIComponent(
+        warehouses.length === 0
+          ? "No active warehouse is configured."
+          : "More than one active warehouse exists. Please contact the owner.",
+      )}`,
+    );
+  }
+
   let result: Awaited<ReturnType<typeof dispatchMultipleStock>>;
 
   try {
     result = await dispatchMultipleStock({
       items,
-      locationId: String(formData.get("locationId") ?? ""),
+      locationId: warehouses[0].id,
       customerName:
         String(formData.get("customerName") ?? "").trim() || undefined,
+      driverName:
+        String(formData.get("driverName") ?? "").trim() || undefined,
       note:
         String(formData.get("note") ?? "").trim() || undefined,
       createdById: user.id,

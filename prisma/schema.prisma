@@ -256,6 +256,7 @@ model Receiving {
   id           String       @id @default(cuid())
   referenceNo  String       @unique
   supplierName String?
+  driverName   String?
   note         String?
   status       RecordStatus @default(DRAFT)
   occurredAt   DateTime     @default(now())
@@ -289,6 +290,7 @@ model Dispatch {
   id           String       @id @default(cuid())
   referenceNo  String       @unique
   customerName String?
+  driverName   String?
   note         String?
   status       RecordStatus @default(DRAFT)
   occurredAt   DateTime     @default(now())
@@ -339,7 +341,7 @@ model VehicleLoadStandard {
   updatedAt DateTime @updatedAt
 
   vehicle Vehicle @relation(fields: [vehicleId], references: [id])
-  product Product @relation(fields: [productId], references: [id])
+  product Product  @relation(fields: [productId], references: [id])
 
   @@unique([vehicleId, productId])
   @@index([productId])
