@@ -20,16 +20,13 @@ export default async function StockPage() {
     ],
   });
 
-  // Latest 50 receiving and dispatch movements
-  const movements = await db.stockMovement.findMany({
+  // Latest 50 receiving movements
+  const receivingMovements = await db.stockMovement.findMany({
     where: {
-      type: {
-        in: ["RECEIVE", "DISPATCH"],
-      },
+      type: "RECEIVE",
     },
     include: {
       product: true,
-      fromLocation: true,
       toLocation: true,
       createdBy: {
         select: {
@@ -45,19 +42,49 @@ export default async function StockPage() {
     take: 50,
   });
 
-  // Separate receiving movement IDs and dispatch IDs.
-  const receivingIds = movements
-    .filter((movement) => movement.type === "RECEIVE")
-    .map((movement) => movement.id);
+  // Latest 50 dispatch records.
+  // Each dispatch includes all its product items.
+  const dispatches = await db.dispatch.findMany({
+    include: {
+      createdBy: {
+        select: {
+          id: true,
+          name: true,
+          username: true,
+        },
+      },
+      items: {
+        include: {
+          product: true,
+        },
+        orderBy: {
+          product: {
+            name: "asc",
+          },
+        },
+      },
+      movements: {
+        include: {
+          fromLocation: true,
+        },
+      },
+    },
+    orderBy: {
+      occurredAt: "desc",
+    },
+    take: 50,
+  });
 
-  const dispatchIds = movements
-    .filter(
-      (movement) =>
-        movement.type === "DISPATCH" && movement.dispatchId !== null,
-    )
-    .map((movement) => movement.dispatchId!);
+  // Collect IDs for activity-log lookup.
+  const receivingIds = receivingMovements.map(
+    (movement) => movement.id,
+  );
 
-  // Find the audit records for both types of movement.
+  const dispatchIds = dispatches.map(
+    (dispatch) => dispatch.id,
+  );
+
+  // Load audit records for receiving and dispatch operations.
   const activityLogs =
     receivingIds.length > 0 || dispatchIds.length > 0
       ? await db.activityLog.findMany({
@@ -168,42 +195,34 @@ export default async function StockPage() {
         )}
       </section>
 
-      {/* RECENT STOCK MOVEMENTS */}
-      <section>
+      {/* RECENT STOCK RECEIVING */}
+      <section className="mb-10">
         <h2 className="mb-4 text-xl font-semibold">
-          Recent Stock Movements
+          Recent Stock Receiving
         </h2>
 
-        {movements.length === 0 ? (
-          <p>No stock movement records found.</p>
+        {receivingMovements.length === 0 ? (
+          <p>No stock receiving records found.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b">
                   <th className="py-3 pr-4">Date and Time</th>
-                  <th className="pr-4">Type</th>
                   <th className="pr-4">Product</th>
                   <th className="pr-4">Warehouse</th>
                   <th className="pr-4">Crates</th>
                   <th className="pr-4">Bottles</th>
-                  <th className="pr-4">Performed By</th>
+                  <th className="pr-4">Received By</th>
                   <th>Note</th>
                 </tr>
               </thead>
 
               <tbody>
-                {movements.map((movement) => {
-                  // Receiving logs use movement ID.
-                  // Dispatch logs use dispatch ID.
-                  const activityId =
-                    movement.type === "RECEIVE"
-                      ? movement.id
-                      : movement.dispatchId;
-
-                  const activity = activityId
-                    ? logByEntityId.get(activityId)
-                    : undefined;
+                {receivingMovements.map((movement) => {
+                  const activity = logByEntityId.get(
+                    movement.id,
+                  );
 
                   const actualWorker =
                     activity?.seasonalWorker?.name ??
@@ -212,13 +231,6 @@ export default async function StockPage() {
                   const performer = actualWorker
                     ? `${actualWorker} (seasonal-worker)`
                     : `${movement.createdBy.name} (${movement.createdBy.username})`;
-
-                  const isReceiving =
-                    movement.type === "RECEIVE";
-
-                  const warehouse = isReceiving
-                    ? movement.toLocation?.name
-                    : movement.fromLocation?.name;
 
                   const crateSize =
                     movement.product.bottlesPerCrate;
@@ -235,23 +247,11 @@ export default async function StockPage() {
                       </td>
 
                       <td className="pr-4">
-                        <span
-                          className={
-                            isReceiving
-                              ? "font-medium text-green-700"
-                              : "font-medium text-red-700"
-                          }
-                        >
-                          {isReceiving ? "RECEIVE" : "DISPATCH"}
-                        </span>
-                      </td>
-
-                      <td className="pr-4">
                         {movement.product.name}
                       </td>
 
                       <td className="pr-4">
-                        {warehouse ?? "—"}
+                        {movement.toLocation?.name ?? "—"}
                       </td>
 
                       <td className="pr-4">
@@ -268,14 +268,145 @@ export default async function StockPage() {
                         {performer}
                       </td>
 
-                      <td>
-                        {movement.note ?? "—"}
-                      </td>
+                      <td>{movement.note ?? "—"}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+      </section>
+
+      {/* RECENT STOCK DISPATCHES */}
+      <section>
+        <h2 className="mb-4 text-xl font-semibold">
+          Recent Stock Dispatches
+        </h2>
+
+        {dispatches.length === 0 ? (
+          <p>No stock dispatch records found.</p>
+        ) : (
+          <div className="space-y-6">
+            {dispatches.map((dispatch) => {
+              const activity = logByEntityId.get(
+                dispatch.id,
+              );
+
+              const actualWorker =
+                activity?.seasonalWorker?.name ??
+                activity?.seasonalAssignment?.worker.name;
+
+              const performer = actualWorker
+                ? `${actualWorker} (seasonal-worker)`
+                : `${dispatch.createdBy.name} (${dispatch.createdBy.username})`;
+
+              return (
+                <div
+                  key={dispatch.id}
+                  className="overflow-hidden rounded-lg border"
+                >
+                  {/* One dispatch header */}
+                  <div className="border-b bg-gray-50 p-4">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-semibold">
+                        Dispatch {dispatch.referenceNo}
+                      </h3>
+
+                      <span className="text-sm text-gray-600">
+                        {dispatch.occurredAt.toLocaleString(
+                          "en-ET",
+                          {
+                            timeZone: "Africa/Addis_Ababa",
+                          },
+                        )}
+                      </span>
+                    </div>
+
+                    <div className="grid gap-2 text-sm sm:grid-cols-2">
+                      <p>
+                        <span className="font-medium">
+                          Customer:
+                        </span>{" "}
+                        {dispatch.customerName || "Not specified"}
+                      </p>
+
+                      <p>
+                        <span className="font-medium">
+                          Dispatched By:
+                        </span>{" "}
+                        {performer}
+                      </p>
+
+                      <p>
+                        <span className="font-medium">
+                          Warehouse:
+                        </span>{" "}
+                        {dispatch.movements[0]?.fromLocation?.name ??
+                          "—"}
+                      </p>
+
+                      <p>
+                        <span className="font-medium">
+                          Items:
+                        </span>{" "}
+                        {dispatch.items.length}
+                      </p>
+
+                      {dispatch.note && (
+                        <p className="sm:col-span-2">
+                          <span className="font-medium">
+                            Note:
+                          </span>{" "}
+                          {dispatch.note}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* All products belonging to this dispatch */}
+                  <div className="overflow-x-auto p-4">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b">
+                          <th className="py-2 pr-4">Product</th>
+                          <th className="pr-4">Crates</th>
+                          <th className="pr-4">Bottles</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {dispatch.items.map((item) => {
+                          const crateSize =
+                            item.product.bottlesPerCrate;
+
+                          return (
+                            <tr
+                              key={item.id}
+                              className="border-b last:border-0"
+                            >
+                              <td className="py-3 pr-4">
+                                {item.product.name}
+                              </td>
+
+                              <td className="pr-4">
+                                {Math.floor(
+                                  item.quantity / crateSize,
+                                )}
+                              </td>
+
+                              <td className="pr-4">
+                                {item.quantity % crateSize}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
