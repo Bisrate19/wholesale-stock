@@ -676,9 +676,17 @@ export async function dispatchMultipleStock(input: MultiDispatchInput) {
           );
         }
 
-        throw new Error(
-          `Insufficient stock for ${item.product.name}. Available: ${available} bottles; requested: ${item.total} bottles.`,
-        );
+       const crateSize = item.product.bottlesPerCrate;
+
+const availableCrates = Math.floor(available / crateSize);
+const availableBottles = available % crateSize;
+
+const requestedCrates = Math.floor(item.total / crateSize);
+const requestedBottles = item.total % crateSize;
+
+throw new Error(
+  `Insufficient stock for ${item.product.name}. Available: ${availableCrates} crates and ${availableBottles} bottles; requested: ${requestedCrates} crates and ${requestedBottles} bottles.`,
+);
       }
 
       await tx.dispatchItem.create({

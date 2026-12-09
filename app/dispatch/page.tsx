@@ -93,7 +93,7 @@ export default async function DispatchPage({
   });
 
   return (
-    <main className="mx-auto max-w-4xl space-y-8 p-6">
+    <main className="mx-auto max-w-4xl space-y-6 p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">
@@ -134,37 +134,27 @@ export default async function DispatchPage({
         </div>
       )}
 
-      {products.length === 0 || locations.length === 0 ? (
-        <div className="rounded border border-yellow-300 bg-yellow-50 p-4 text-yellow-900">
-          {products.length === 0 && (
-            <p>No active non-wine products are available.</p>
-          )}
-
-          {locations.length === 0 && (
-            <p>No active warehouses are available.</p>
-          )}
-        </div>
-      ) : (
-        <DispatchForm
-          products={productsWithStock}
-          locations={locations}
-        />
-      )}
-
+      {/* CURRENT WAREHOUSE STOCK - COMPACT SCROLLABLE PANEL */}
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">
-          Current warehouse stock
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">
+            Current Warehouse Stock
+          </h2>
+
+          <span className="text-xs text-gray-500">
+            Scroll to see all products
+          </span>
+        </div>
 
         {stockLevels.length === 0 ? (
           <p className="text-sm text-gray-500">
             No warehouse stock balances found.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-h-[260px] overflow-y-auto overflow-x-auto rounded-lg border">
             <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b bg-gray-100 text-left">
+              <thead className="sticky top-0 z-10 bg-gray-100">
+                <tr className="border-b text-left">
                   <th className="p-3">Warehouse</th>
                   <th className="p-3">Product</th>
                   <th className="p-3">Crates</th>
@@ -174,12 +164,12 @@ export default async function DispatchPage({
 
               <tbody>
                 {stockLevels.map((level) => (
-                  <tr key={level.id} className="border-b">
+                  <tr key={level.id} className="border-b last:border-0">
                     <td className="p-3">
                       {level.location.name}
                     </td>
 
-                    <td className="p-3">
+                    <td className="p-3 font-medium">
                       {level.product.name}
                     </td>
 
@@ -201,6 +191,24 @@ export default async function DispatchPage({
           </div>
         )}
       </section>
+
+      {/* DISPATCH FORM */}
+      {products.length === 0 || locations.length === 0 ? (
+        <div className="rounded border border-yellow-300 bg-yellow-50 p-4 text-yellow-900">
+          {products.length === 0 && (
+            <p>No active non-wine products are available.</p>
+          )}
+
+          {locations.length === 0 && (
+            <p>No active warehouses are available.</p>
+          )}
+        </div>
+      ) : (
+        <DispatchForm
+          products={productsWithStock}
+          locations={locations}
+        />
+      )}
     </main>
   );
 }
