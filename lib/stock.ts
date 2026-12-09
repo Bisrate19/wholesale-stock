@@ -1,4 +1,5 @@
 
+import { randomUUID } from "node:crypto";
 import { db } from "./db";
 
 type ReceiveInput = {
@@ -7,6 +8,18 @@ type ReceiveInput = {
   crates: number;
   bottles: number;
   createdById: string;
+  seasonalWorkerId?: string | null;
+  seasonalAssignmentId?: string | null;
+  note?: string;
+};
+
+type DispatchInput = {
+  productId: string;
+  locationId: string;
+  crates: number;
+  bottles: number;
+  createdById: string;
+  customerName?: string;
   seasonalWorkerId?: string | null;
   seasonalAssignmentId?: string | null;
   note?: string;
@@ -202,5 +215,238 @@ export async function receiveStock(input: ReceiveInput) {
     });
 
     return total;
+  });
+}
+
+// ==========================================
+// STOCK DISPATCH
+// ==========================================
+
+export async function dispatchStock(input: DispatchInput) {
+  const {
+    productId,
+    locationId,
+    crates,
+    bottles,
+    createdById,
+    customerName,
+    seasonalWorkerId,
+    seasonalAssignmentId,
+    note,
+  } = input;
+
+  // Validate quantities.
+  if (
+    !Number.isSafeInteger(crates) ||
+    !Number.isSafeInteger(bottles) ||
+    crates < 0 ||
+    bottles < 0
+  ) {
+    throw new Error("Crates and bottles must be whole numbers, 0 or more.");
+  }
+
+  if (!productId || !locationId) {
+    throw new Error("Please select a product and warehouse.");
+  }
+
+  if (!createdById) {
+    throw new Error("An authenticated user is required.");
+  }
+
+  if (Boolean(seasonalWorkerId) !== Boolean(seasonalAssignmentId)) {
+    throw new Error("Incomplete seasonal worker identity.");
+  }
+
+  return db.$transaction(async (tx) => {
+    // Verify the seasonal worker's active assignment.
+    if (seasonalWorkerId && seasonalAssignmentId) {
+      const assignment = await tx.seasonalWorkerAssignment.findFirst({
+        where: {
+          id: seasonalAssignmentId,
+          workerId: seasonalWorkerId,
+          accountUserId: createdById,
+          endedAt: null,
+          worker: {
+            active: true,
+          },
+          accountUser: {
+            active: true,
+            role: "SEASONAL_WORKER",
+          },
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (!assignment) {
+        throw new Error(
+          "The seasonal worker assignment is no longer active."
+        );
+      }
+    }
+
+    // Find an active product.
+    const product = await tx.product.findFirst({
+      where: {
+        id: productId,
+        active: true,
+      },
+    });
+
+    if (!product) {
+      throw new Error("Product not found or inactive.");
+    }
+
+    // Validate crate configuration.
+    if (
+      !Number.isSafeInteger(product.bottlesPerCrate) ||
+      product.bottlesPerCrate <= 0
+    ) {
+      throw new Error("Invalid bottles-per-crate configuration.");
+    }
+
+    // Only active warehouse locations can dispatch stock.
+    const location = await tx.location.findFirst({
+      where: {
+        id: locationId,
+        type: "WAREHOUSE",
+        active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
+    if (!location) {
+      throw new Error("Invalid or inactive warehouse location.");
+    }
+
+    // Convert crates and bottles into total bottles.
+    const total = crates * product.bottlesPerCrate + bottles;
+
+    if (
+      !Number.isSafeInteger(total) ||
+      total <= 0 ||
+      total > MAX_DB_INT
+    ) {
+      throw new Error("Invalid or excessive dispatch quantity.");
+    }
+
+    // Atomically deduct stock only when sufficient stock exists.
+    const deduction = await tx.stockLevel.updateMany({
+      where: {
+        productId,
+        locationId,
+        quantity: {
+          gte: total,
+        },
+      },
+      data: {
+        quantity: {
+          decrement: total,
+        },
+      },
+    });
+
+    if (deduction.count !== 1) {
+      const currentLevel = await tx.stockLevel.findUnique({
+        where: {
+          productId_locationId: {
+            productId,
+            locationId,
+          },
+        },
+        select: {
+          quantity: true,
+        },
+      });
+
+      const available = currentLevel?.quantity ?? 0;
+
+      if (available === 0) {
+        throw new Error(
+          "There is no stock available for this product in the selected warehouse."
+        );
+      }
+
+      throw new Error(
+        `Insufficient stock. Available: ${available} bottles. Requested: ${total} bottles.`
+      );
+    }
+
+    // Generate a unique dispatch reference.
+    const referenceNo =
+      `DSP-${Date.now()}-${randomUUID().slice(0, 8).toUpperCase()}`;
+
+    const confirmedAt = new Date();
+
+    // Create the confirmed dispatch.
+    const dispatch = await tx.dispatch.create({
+      data: {
+        referenceNo,
+        customerName: customerName?.trim() || null,
+        note: note?.trim() || null,
+        status: "CONFIRMED",
+        createdById,
+        confirmedById: createdById,
+        confirmedAt,
+      },
+    });
+
+    // Create the dispatch item.
+    await tx.dispatchItem.create({
+      data: {
+        dispatchId: dispatch.id,
+        productId,
+        quantity: total,
+      },
+    });
+
+    // Record the stock movement.
+    const movement = await tx.stockMovement.create({
+      data: {
+        type: "DISPATCH",
+        quantity: total,
+        note: note?.trim() || null,
+        productId,
+        fromLocationId: locationId,
+        createdById,
+        dispatchId: dispatch.id,
+      },
+    });
+
+    // Record audit information, including the actual seasonal worker.
+    await tx.activityLog.create({
+      data: {
+        userId: createdById,
+        seasonalWorkerId: seasonalWorkerId ?? null,
+        seasonalAssignmentId: seasonalAssignmentId ?? null,
+        action: "STOCK_DISPATCHED",
+        entityType: "DISPATCH",
+        entityId: dispatch.id,
+        details: {
+          referenceNo,
+          productId,
+          productName: product.name,
+          locationId,
+          locationName: location.name,
+          customerName: customerName?.trim() || null,
+          crates,
+          bottles,
+          totalBottles: total,
+          bottlesPerCrate: product.bottlesPerCrate,
+          movementId: movement.id,
+          note: note?.trim() || null,
+        },
+      },
+    });
+
+    return {
+      dispatchId: dispatch.id,
+      referenceNo,
+      totalBottles: total,
+    };
   });
 }

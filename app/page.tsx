@@ -1,6 +1,9 @@
 
 import Link from "next/link";
-import { requirePermission } from "@/lib/require-auth";
+import {
+  requirePermission,
+  getUserPermissions,
+} from "@/lib/require-auth";
 import { logoutAction } from "@/app/login/actions";
 
 export const dynamic = "force-dynamic";
@@ -11,10 +14,15 @@ export default async function DashboardPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const user = await requirePermission("dashboard:view");
+  const permissions = await getUserPermissions(user);
   const { error } = await searchParams;
 
   const isOwner = user.role === "OWNER";
-  const canSeeProducts = user.role !== "ENCODER";
+
+  const canViewStock = permissions.has("stock:view");
+  const canViewProducts = permissions.has("products:view");
+  const canReceive = permissions.has("stock:receive");
+  const canDispatch = permissions.has("stock:dispatch");
 
   const cardClass =
     "group rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md";
@@ -22,8 +30,6 @@ export default async function DashboardPage({
   return (
     <main className="min-h-screen bg-gray-50 p-6">
       <div className="mx-auto max-w-6xl">
-
-        {/* HEADER */}
         <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-gray-900">
@@ -44,18 +50,14 @@ export default async function DashboardPage({
           </form>
         </header>
 
-        {/* PERMISSION MESSAGE */}
         {error === "forbidden" && (
           <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
             You do not have permission to access that feature.
           </div>
         )}
 
-        {/* WELCOME */}
         <section className="mb-8 rounded-2xl bg-gray-900 p-7 text-white shadow-sm">
-          <p className="text-sm text-gray-300">
-            Welcome back
-          </p>
+          <p className="text-sm text-gray-300">Welcome back</p>
 
           <h2 className="mt-2 text-2xl font-semibold">
             {user.name}
@@ -66,7 +68,6 @@ export default async function DashboardPage({
           </div>
         </section>
 
-        {/* MANAGEMENT */}
         <section>
           <div className="mb-5">
             <h2 className="text-xl font-semibold text-gray-900">
@@ -78,34 +79,33 @@ export default async function DashboardPage({
           </div>
 
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {canViewStock && (
+              <Link href="/stock" className={cardClass}>
+                <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                  <span className="text-xl">S</span>
+                </div>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Stock
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-gray-500">
+                  View current stock balances and recent stock movements.
+                </p>
+                <p className="mt-4 text-sm font-medium text-blue-700">
+                  Open Stock →
+                </p>
+              </Link>
+            )}
 
-            {/* STOCK */}
-            <Link href="/stock" className={cardClass}>
-              <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
-                <span className="text-xl">▤</span>
-              </div>
-              <h3 className="text-lg font-semibold text-gray-900">
-                Stock
-              </h3>
-              <p className="mt-2 text-sm leading-6 text-gray-500">
-                View current stock balances and recent receiving history.
-              </p>
-              <p className="mt-4 text-sm font-medium text-blue-700">
-                Open Stock →
-              </p>
-            </Link>
-
-            {/* PRODUCTS */}
-            {canSeeProducts && (
+            {canViewProducts && (
               <Link href="/products" className={cardClass}>
                 <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-purple-50 text-purple-700">
-                  <span className="text-xl">▦</span>
+                  <span className="text-xl">P</span>
                 </div>
                 <h3 className="text-lg font-semibold text-gray-900">
                   Products
                 </h3>
                 <p className="mt-2 text-sm leading-6 text-gray-500">
-                  View and manage the products in your inventory.
+                  View and manage products in your inventory.
                 </p>
                 <p className="mt-4 text-sm font-medium text-blue-700">
                   Open Products →
@@ -113,28 +113,45 @@ export default async function DashboardPage({
               </Link>
             )}
 
-            {/* RECEIVE STOCK */}
-            <Link href="/receive" className={cardClass}>
-              <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-green-50 text-green-700">
-                <span className="text-xl">↓</span>
-              </div>
-              <h3 className="text-lg font-semibold text-gray-900">
-                Receive Stock
-              </h3>
-              <p className="mt-2 text-sm leading-6 text-gray-500">
-                Record incoming products and update warehouse stock.
-              </p>
-              <p className="mt-4 text-sm font-medium text-blue-700">
-                Open Receiving →
-              </p>
-            </Link>
+            {canReceive && (
+              <Link href="/receive" className={cardClass}>
+                <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-green-50 text-green-700">
+                  <span className="text-xl">↓</span>
+                </div>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Receive Stock
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-gray-500">
+                  Record incoming products and update warehouse stock.
+                </p>
+                <p className="mt-4 text-sm font-medium text-blue-700">
+                  Open Receiving →
+                </p>
+              </Link>
+            )}
 
-            {/* OWNER ONLY */}
+            {canDispatch && (
+              <Link href="/dispatch" className={cardClass}>
+                <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-red-50 text-red-700">
+                  <span className="text-xl">↑</span>
+                </div>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Dispatch Stock
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-gray-500">
+                  Record outgoing products and deduct quantities from warehouse stock.
+                </p>
+                <p className="mt-4 text-sm font-medium text-blue-700">
+                  Open Dispatch →
+                </p>
+              </Link>
+            )}
+
             {isOwner && (
               <>
                 <Link href="/users" className={cardClass}>
                   <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-orange-50 text-orange-700">
-                    <span className="text-xl">♙</span>
+                    <span className="text-xl">U</span>
                   </div>
                   <h3 className="text-lg font-semibold text-gray-900">
                     User Management
@@ -149,7 +166,7 @@ export default async function DashboardPage({
 
                 <Link href="/seasonal-workers" className={cardClass}>
                   <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
-                    <span className="text-xl">♧</span>
+                    <span className="text-xl">W</span>
                   </div>
                   <h3 className="text-lg font-semibold text-gray-900">
                     Seasonal Worker Management
@@ -163,15 +180,12 @@ export default async function DashboardPage({
                 </Link>
               </>
             )}
-
           </div>
         </section>
 
-        {/* FOOTER */}
         <footer className="mt-12 border-t border-gray-200 pt-5 text-center text-sm text-gray-400">
           Tamrat Zemariam Wholesale Management System
         </footer>
-
       </div>
     </main>
   );

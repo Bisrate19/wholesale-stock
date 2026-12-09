@@ -7,6 +7,7 @@ import {
   hasRolePermission,
   isProtectedPermission,
   permissionCodeMap,
+  getRolePermissions,
   type Permission,
 } from "@/lib/permissions";
 
@@ -20,6 +21,38 @@ export async function requireAuth() {
   return user;
 }
 
+export async function getUserPermissions(
+  user: Awaited<ReturnType<typeof requireAuth>>,
+): Promise<Set<Permission>> {
+  if (user.role === "OWNER") {
+    return new Set(Object.keys(permissionCodeMap) as Permission[]);
+  }
+
+  const rolePermissions = getRolePermissions(user.role);
+
+  const grants = await db.userPermission.findMany({
+    where: { userId: user.id },
+    select: { permission: true },
+  });
+
+  const grantedCodes = new Set(
+    grants.map((grant) => grant.permission),
+  );
+
+  const grantedPermissions = (
+    Object.keys(permissionCodeMap) as Permission[]
+  ).filter(
+    (permission) =>
+      !isProtectedPermission(permission) &&
+      grantedCodes.has(permissionCodeMap[permission]),
+  );
+
+  return new Set([
+    ...rolePermissions,
+    ...grantedPermissions,
+  ]);
+}
+
 export async function requirePermission(
   permission: Permission,
 ) {
@@ -30,46 +63,24 @@ export async function requirePermission(
     return user;
   }
 
-  // These permissions are exclusively OWNER-controlled.
+  // Protected permissions are exclusively OWNER-controlled.
   if (isProtectedPermission(permission)) {
     redirect("/?error=forbidden");
   }
 
-  // ADMIN and ENCODER use their predefined role permissions.
-  if (user.role === "ADMIN" || user.role === "ENCODER") {
-    if (!hasRolePermission(user.role, permission)) {
-      redirect("/?error=forbidden");
-    }
-
-    return user;
-  }
-
-  // Seasonal workers require a validated individual worker identity.
+  // Seasonal workers must have a valid active assignment.
   if (user.role === "SEASONAL_WORKER") {
     if (!user.seasonalWorkerId || !user.seasonalAssignmentId) {
       redirect("/?error=forbidden");
     }
-
-    // getCurrentUser() has already verified that the assignment
-    // and worker are active and belong to this shared account.
-    const permissionGrant = await db.userPermission.findUnique({
-      where: {
-        userId_permission: {
-          userId: user.id,
-          permission: permissionCodeMap[permission],
-        },
-      },
-      select: {
-        userId: true,
-      },
-    });
-
-    if (!permissionGrant) {
-      redirect("/?error=forbidden");
-    }
-
-    return user;
   }
 
-  redirect("/?error=forbidden");
+  // Default role permissions and OWNER grants are both accepted.
+  const permissions = await getUserPermissions(user);
+
+  if (!permissions.has(permission)) {
+    redirect("/?error=forbidden");
+  }
+
+  return user;
 }
