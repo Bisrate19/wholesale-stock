@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 
 const errorMessages: Record<string, string> = {
   missing: "Please complete all required fields.",
-  username: "Username must be 3–30 characters using letters, numbers, dots, underscores or hyphens.",
+  username:
+    "Username must be 3–30 characters using letters, numbers, dots, underscores or hyphens.",
   password: "Password must contain at least 12 characters.",
   role: "Please select a valid role.",
   duplicate: "That username is already in use.",
@@ -84,7 +85,10 @@ export default async function UsersPage({
       <section className="rounded-lg border p-5">
         <h2 className="mb-4 text-lg font-semibold">Create a user</h2>
 
-        <form action={createUserAction} className="grid gap-4 sm:grid-cols-2">
+        <form
+          action={createUserAction}
+          className="grid gap-4 sm:grid-cols-2"
+        >
           <label className="grid gap-1 text-sm">
             Full name
             <input
@@ -169,6 +173,7 @@ export default async function UsersPage({
                 <tr key={user.id} className="border-t">
                   <td className="p-3 font-medium">{user.name}</td>
                   <td className="p-3">{user.username}</td>
+
                   <td className="p-3">
                     {user.role === "OWNER" ? (
                       <span className="font-semibold">OWNER</span>
@@ -182,6 +187,7 @@ export default async function UsersPage({
                           name="userId"
                           value={user.id}
                         />
+
                         <select
                           name="role"
                           defaultValue={user.role}
@@ -190,6 +196,7 @@ export default async function UsersPage({
                           <option value="ADMIN">ADMIN</option>
                           <option value="ENCODER">ENCODER</option>
                         </select>
+
                         <button
                           type="submit"
                           className="rounded border px-2 py-1 hover:bg-gray-50"
@@ -199,6 +206,7 @@ export default async function UsersPage({
                       </form>
                     )}
                   </td>
+
                   <td className="p-3">
                     {user.active ? (
                       <span className="text-green-700">Active</span>
@@ -206,9 +214,11 @@ export default async function UsersPage({
                       <span className="text-red-700">Inactive</span>
                     )}
                   </td>
+
                   <td className="p-3">
                     {user.createdAt.toLocaleDateString()}
                   </td>
+
                   <td className="p-3">
                     {user.role === "OWNER" ? (
                       <span className="text-gray-500">Protected</span>
@@ -219,6 +229,7 @@ export default async function UsersPage({
                           name="userId"
                           value={user.id}
                         />
+
                         <button
                           type="submit"
                           className={`rounded px-3 py-1 text-white ${
@@ -237,7 +248,10 @@ export default async function UsersPage({
 
               {users.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-6 text-center text-gray-500">
+                  <td
+                    colSpan={6}
+                    className="p-6 text-center text-gray-500"
+                  >
                     No users found.
                   </td>
                 </tr>
