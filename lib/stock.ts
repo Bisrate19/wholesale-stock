@@ -421,8 +421,28 @@ export async function dispatchStock(input: DispatchInput) {
         total % product.bottlesPerCrate;
 
       throw new Error(
-        `Insufficient stock. Available: ${availableCrates} crates and ${availableBottles} bottles; requested: ${requestedCrates} crates and ${requestedBottles} bottles.`,
-      );
+  `Insufficient stock. Available: ${
+    availableCrates > 0 ? `${availableCrates} crates` : ""
+  }${
+    availableCrates > 0 && availableBottles > 0
+      ? " and "
+      : ""
+  }${
+    availableBottles > 0
+      ? `${availableBottles} extra bottles`
+      : ""
+  }; requested: ${
+    requestedCrates > 0 ? `${requestedCrates} crates` : ""
+  }${
+    requestedCrates > 0 && requestedBottles > 0
+      ? " and "
+      : ""
+  }${
+    requestedBottles > 0
+      ? `${requestedBottles} extra bottles`
+      : ""
+  }.`,
+);
     }
 
     const referenceNo = createReference("DSP");
@@ -639,6 +659,11 @@ export async function dispatchMultipleStock(
           `Invalid bottles-per-crate configuration for ${product.name}.`,
         );
       }
+      if (item.bottles >= product.bottlesPerCrate) {
+  throw new Error(
+    `Extra bottles for ${product.name} must be fewer than ${product.bottlesPerCrate}.`,
+  );
+}
 
       const total =
         item.crates * product.bottlesPerCrate + item.bottles;
@@ -738,8 +763,31 @@ export async function dispatchMultipleStock(
         );
         const requestedBottles = item.total % crateSize;
 
-        throw new Error(
-          `Insufficient stock for ${item.product.name}. Available: ${availableCrates} crates and ${availableBottles} bottles; requested: ${requestedCrates} crates and ${requestedBottles} bottles.`,
+        throw new Error( `Insufficient stock for ${item.product.name}. Available: ${
+    availableCrates > 0
+      ? `${availableCrates} crates`
+      : ""
+  }${
+    availableCrates > 0 && availableBottles > 0
+      ? " and "
+      : ""
+  }${
+    availableBottles > 0
+      ? `${availableBottles} extra bottles`
+      : ""
+  }; requested: ${
+    requestedCrates > 0
+      ? `${requestedCrates} crates`
+      : ""
+  }${
+    requestedCrates > 0 && requestedBottles > 0
+      ? " and "
+      : ""
+  }${
+    requestedBottles > 0
+      ? `${requestedBottles} extra bottles`
+      : ""
+  }.`,
         );
       }
 
