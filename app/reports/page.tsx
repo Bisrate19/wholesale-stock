@@ -1,7 +1,8 @@
 
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { requirePermission } from "@/lib/require-auth";
+import { requireAuth } from "@/lib/require-auth";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
@@ -60,7 +61,11 @@ function formatQuantity(quantity: number, crateSize: number) {
 export default async function ReportsPage({
   searchParams,
 }: ReportsPageProps) {
-  await requirePermission("stock:view");
+  const user = await requireAuth();
+
+if (user.role !== "OWNER" && user.role !== "ADMIN") {
+  redirect("/?error=forbidden");
+}
 
   const params = await searchParams;
 

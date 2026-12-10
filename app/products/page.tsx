@@ -3,6 +3,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { addCategory, addProduct } from "./actions";
 import { requirePermission } from "@/lib/require-auth";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,10 @@ export default async function ProductsPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const user = await requirePermission("products:view");
+
+if (user.role === "ENCODER") {
+  redirect("/?error=forbidden");
+}
   const { error } = await searchParams;
 
   const categories = await db.category.findMany({
