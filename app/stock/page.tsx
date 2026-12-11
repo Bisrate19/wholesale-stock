@@ -42,8 +42,7 @@ export default async function StockPage() {
     take: 50,
   });
 
-  // Latest 50 dispatch records.
-  // Each dispatch includes all its product items.
+  // Latest 50 dispatch records
   const dispatches = await db.dispatch.findMany({
     include: {
       createdBy: {
@@ -75,7 +74,7 @@ export default async function StockPage() {
     take: 50,
   });
 
-  // Collect IDs for activity-log lookup.
+  // Collect IDs for activity-log lookup
   const receivingIds = receivingMovements.map(
     (movement) => movement.id,
   );
@@ -84,7 +83,7 @@ export default async function StockPage() {
     (dispatch) => dispatch.id,
   );
 
-  // Load audit records for receiving and dispatch operations.
+  // Load audit records for receiving and dispatch operations
   const activityLogs =
     receivingIds.length > 0 || dispatchIds.length > 0
       ? await db.activityLog.findMany({
@@ -130,7 +129,7 @@ export default async function StockPage() {
         })
       : [];
 
-  // Map activity records by their entity ID.
+  // Map activity records by entity ID
   const logByEntityId = new Map(
     activityLogs
       .filter((log) => log.entityId !== null)
@@ -306,7 +305,7 @@ export default async function StockPage() {
                   key={dispatch.id}
                   className="overflow-hidden rounded-lg border"
                 >
-                  {/* One dispatch header */}
+                  {/* Dispatch header */}
                   <div className="border-b bg-gray-50 p-4">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <h3 className="font-semibold">
@@ -329,6 +328,13 @@ export default async function StockPage() {
                           Customer:
                         </span>{" "}
                         {dispatch.customerName || "Not specified"}
+                      </p>
+
+                      <p>
+                        <span className="font-medium">
+                          Driver:
+                        </span>{" "}
+                        {dispatch.driverName || "Not specified"}
                       </p>
 
                       <p>
