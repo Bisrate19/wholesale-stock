@@ -35,6 +35,13 @@ export default async function StockPage() {
           username: true,
         },
       },
+      receiving: {
+        select: {
+          referenceNo: true,
+          supplierName: true,
+          driverName: true,
+        },
+      },
     },
     orderBy: {
       occurredAt: "desc",
@@ -208,8 +215,11 @@ export default async function StockPage() {
               <thead>
                 <tr className="border-b">
                   <th className="py-3 pr-4">Date and Time</th>
+                  <th className="pr-4">Reference</th>
                   <th className="pr-4">Product</th>
                   <th className="pr-4">Warehouse</th>
+                  <th className="pr-4">Supplier</th>
+                  <th className="pr-4">Incoming Driver</th>
                   <th className="pr-4">Crates</th>
                   <th className="pr-4">Bottles</th>
                   <th className="pr-4">Received By</th>
@@ -245,12 +255,26 @@ export default async function StockPage() {
                         )}
                       </td>
 
+                      <td className="pr-4 whitespace-nowrap">
+                        {movement.receiving?.referenceNo ?? "—"}
+                      </td>
+
                       <td className="pr-4">
                         {movement.product.name}
                       </td>
 
                       <td className="pr-4">
                         {movement.toLocation?.name ?? "—"}
+                      </td>
+
+                      <td className="pr-4">
+                        {movement.receiving?.supplierName ??
+                          "Not specified"}
+                      </td>
+
+                      <td className="pr-4">
+                        {movement.receiving?.driverName ??
+                          "Not specified"}
                       </td>
 
                       <td className="pr-4">
