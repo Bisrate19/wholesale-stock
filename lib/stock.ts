@@ -28,9 +28,43 @@ type DispatchInput = {
   note?: string;
 };
 
+type MultiDispatchItemInput = {
+  productId: string;
+  crates: number;
+  bottles: number;
+};
+
+type MultiDispatchInput = {
+  items: MultiDispatchItemInput[];
+  locationId: string;
+  createdById: string;
+  customerName?: string;
+  driverName?: string;
+  seasonalWorkerId?: string | null;
+  seasonalAssignmentId?: string | null;
+  note?: string;
+};
+
+type StockAdjustmentRequestInput = {
+  productId: string;
+  locationId: string;
+  quantityChange: number;
+  reason: string;
+  requestedById: string;
+  seasonalWorkerId?: string | null;
+  seasonalAssignmentId?: string | null;
+};
+
+type StockAdjustmentReviewInput = {
+  adjustmentId: string;
+  reviewerId: string;
+  decision: "APPROVED" | "REJECTED";
+  reviewNote?: string;
+};
+
 const MAX_DB_INT = 2_147_483_647;
 
-function createReference(prefix: "RCV" | "DSP") {
+function createReference(prefix: "RCV" | "DSP" | "ADJ") {
   return `${prefix}-${Date.now()}-${randomUUID()
     .slice(0, 8)
     .toUpperCase()}`;
@@ -193,7 +227,6 @@ export async function receiveStock(input: ReceiveInput) {
     const referenceNo = createReference("RCV");
     const confirmedAt = new Date();
 
-    // Create the receiving record.
     const receiving = await tx.receiving.create({
       data: {
         referenceNo,
@@ -207,7 +240,6 @@ export async function receiveStock(input: ReceiveInput) {
       },
     });
 
-    // Record the received product and quantity.
     await tx.receivingItem.create({
       data: {
         receivingId: receiving.id,
@@ -216,7 +248,6 @@ export async function receiveStock(input: ReceiveInput) {
       },
     });
 
-    // Record the stock movement linked to the receiving record.
     const movement = await tx.stockMovement.create({
       data: {
         type: "RECEIVE",
@@ -229,7 +260,6 @@ export async function receiveStock(input: ReceiveInput) {
       },
     });
 
-    // Update warehouse stock.
     await tx.stockLevel.upsert({
       where: {
         productId_locationId: {
@@ -249,7 +279,6 @@ export async function receiveStock(input: ReceiveInput) {
       },
     });
 
-    // Record who performed the receiving operation.
     await tx.activityLog.create({
       data: {
         userId: createdById,
@@ -421,28 +450,28 @@ export async function dispatchStock(input: DispatchInput) {
         total % product.bottlesPerCrate;
 
       throw new Error(
-  `Insufficient stock. Available: ${
-    availableCrates > 0 ? `${availableCrates} crates` : ""
-  }${
-    availableCrates > 0 && availableBottles > 0
-      ? " and "
-      : ""
-  }${
-    availableBottles > 0
-      ? `${availableBottles} extra bottles`
-      : ""
-  }; requested: ${
-    requestedCrates > 0 ? `${requestedCrates} crates` : ""
-  }${
-    requestedCrates > 0 && requestedBottles > 0
-      ? " and "
-      : ""
-  }${
-    requestedBottles > 0
-      ? `${requestedBottles} extra bottles`
-      : ""
-  }.`,
-);
+        `Insufficient stock. Available: ${
+          availableCrates > 0 ? `${availableCrates} crates` : ""
+        }${
+          availableCrates > 0 && availableBottles > 0
+            ? " and "
+            : ""
+        }${
+          availableBottles > 0
+            ? `${availableBottles} extra bottles`
+            : ""
+        }; requested: ${
+          requestedCrates > 0 ? `${requestedCrates} crates` : ""
+        }${
+          requestedCrates > 0 && requestedBottles > 0
+            ? " and "
+            : ""
+        }${
+          requestedBottles > 0
+            ? `${requestedBottles} extra bottles`
+            : ""
+        }.`,
+      );
     }
 
     const referenceNo = createReference("DSP");
@@ -518,23 +547,6 @@ export async function dispatchStock(input: DispatchInput) {
 // ==========================================
 // MULTI-PRODUCT STOCK DISPATCH
 // ==========================================
-
-type MultiDispatchItemInput = {
-  productId: string;
-  crates: number;
-  bottles: number;
-};
-
-type MultiDispatchInput = {
-  items: MultiDispatchItemInput[];
-  locationId: string;
-  createdById: string;
-  customerName?: string;
-  driverName?: string;
-  seasonalWorkerId?: string | null;
-  seasonalAssignmentId?: string | null;
-  note?: string;
-};
 
 export async function dispatchMultipleStock(
   input: MultiDispatchInput,
@@ -616,7 +628,6 @@ export async function dispatchMultipleStock(
       throw new Error("Invalid or inactive warehouse.");
     }
 
-    // Ordinary multi-product dispatch must not include wine.
     const products = await tx.product.findMany({
       where: {
         id: {
@@ -659,11 +670,12 @@ export async function dispatchMultipleStock(
           `Invalid bottles-per-crate configuration for ${product.name}.`,
         );
       }
+
       if (item.bottles >= product.bottlesPerCrate) {
-  throw new Error(
-    `Extra bottles for ${product.name} must be fewer than ${product.bottlesPerCrate}.`,
-  );
-}
+        throw new Error(
+          `Extra bottles for ${product.name} must be fewer than ${product.bottlesPerCrate}.`,
+        );
+      }
 
       const total =
         item.crates * product.bottlesPerCrate + item.bottles;
@@ -689,7 +701,6 @@ export async function dispatchMultipleStock(
     const referenceNo = createReference("DSP");
     const confirmedAt = new Date();
 
-    // One dispatch record for the complete customer order.
     const dispatch = await tx.dispatch.create({
       data: {
         referenceNo,
@@ -713,7 +724,6 @@ export async function dispatchMultipleStock(
       movementId: string;
     }[] = [];
 
-    // All deductions and records are in the same transaction.
     for (const item of preparedItems) {
       const deduction = await tx.stockLevel.updateMany({
         where: {
@@ -763,31 +773,32 @@ export async function dispatchMultipleStock(
         );
         const requestedBottles = item.total % crateSize;
 
-        throw new Error( `Insufficient stock for ${item.product.name}. Available: ${
-    availableCrates > 0
-      ? `${availableCrates} crates`
-      : ""
-  }${
-    availableCrates > 0 && availableBottles > 0
-      ? " and "
-      : ""
-  }${
-    availableBottles > 0
-      ? `${availableBottles} extra bottles`
-      : ""
-  }; requested: ${
-    requestedCrates > 0
-      ? `${requestedCrates} crates`
-      : ""
-  }${
-    requestedCrates > 0 && requestedBottles > 0
-      ? " and "
-      : ""
-  }${
-    requestedBottles > 0
-      ? `${requestedBottles} extra bottles`
-      : ""
-  }.`,
+        throw new Error(
+          `Insufficient stock for ${item.product.name}. Available: ${
+            availableCrates > 0
+              ? `${availableCrates} crates`
+              : ""
+          }${
+            availableCrates > 0 && availableBottles > 0
+              ? " and "
+              : ""
+          }${
+            availableBottles > 0
+              ? `${availableBottles} extra bottles`
+              : ""
+          }; requested: ${
+            requestedCrates > 0
+              ? `${requestedCrates} crates`
+              : ""
+          }${
+            requestedCrates > 0 && requestedBottles > 0
+              ? " and "
+              : ""
+          }${
+            requestedBottles > 0
+              ? `${requestedBottles} extra bottles`
+              : ""
+          }.`,
         );
       }
 
@@ -822,7 +833,6 @@ export async function dispatchMultipleStock(
       });
     }
 
-    // One audit record for the complete dispatch order.
     await tx.activityLog.create({
       data: {
         userId: createdById,
@@ -856,6 +866,429 @@ export async function dispatchMultipleStock(
         (sum, item) => sum + item.totalBottles,
         0,
       ),
+    };
+  });
+}
+
+// ==========================================
+// STOCK ADJUSTMENT REQUEST
+// ==========================================
+
+export async function requestStockAdjustment(
+  input: StockAdjustmentRequestInput,
+) {
+  const {
+    productId,
+    locationId,
+    quantityChange,
+    reason,
+    requestedById,
+    seasonalWorkerId,
+    seasonalAssignmentId,
+  } = input;
+
+  if (!productId || !locationId || !requestedById) {
+    throw new Error(
+      "Product, warehouse and requester are required.",
+    );
+  }
+
+  if (
+    !Number.isSafeInteger(quantityChange) ||
+    quantityChange === 0 ||
+    Math.abs(quantityChange) > MAX_DB_INT
+  ) {
+    throw new Error(
+      "Adjustment quantity must be a non-zero whole number.",
+    );
+  }
+
+  const cleanReason = reason.trim();
+
+  if (!cleanReason) {
+    throw new Error(
+      "Please provide a reason for this adjustment.",
+    );
+  }
+
+  if (cleanReason.length > 1000) {
+    throw new Error(
+      "Adjustment reason cannot exceed 1000 characters.",
+    );
+  }
+
+  return db.$transaction(async (tx) => {
+    await verifySeasonalAssignment(tx, {
+      createdById: requestedById,
+      seasonalWorkerId,
+      seasonalAssignmentId,
+    });
+
+    const requester = await tx.user.findFirst({
+      where: {
+        id: requestedById,
+        active: true,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!requester) {
+      throw new Error(
+        "The requesting user is not active or does not exist.",
+      );
+    }
+
+    const product = await tx.product.findFirst({
+      where: {
+        id: productId,
+        active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
+    if (!product) {
+      throw new Error("Product not found or inactive.");
+    }
+
+    const location = await tx.location.findFirst({
+      where: {
+        id: locationId,
+        type: "WAREHOUSE",
+        active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
+    if (!location) {
+      throw new Error(
+        "Invalid or inactive warehouse location.",
+      );
+    }
+
+    const referenceNo = createReference("ADJ");
+
+    const adjustment = await tx.stockAdjustment.create({
+      data: {
+        referenceNo,
+        productId,
+        locationId,
+        quantityChange,
+        reason: cleanReason,
+        requesterId: requestedById,
+        seasonalWorkerId: seasonalWorkerId ?? null,
+        seasonalAssignmentId: seasonalAssignmentId ?? null,
+      },
+    });
+
+    const currentLevel = await tx.stockLevel.findUnique({
+      where: {
+        productId_locationId: {
+          productId,
+          locationId,
+        },
+      },
+      select: {
+        quantity: true,
+      },
+    });
+
+    await tx.activityLog.create({
+      data: {
+        userId: requestedById,
+        seasonalWorkerId: seasonalWorkerId ?? null,
+        seasonalAssignmentId: seasonalAssignmentId ?? null,
+        action: "STOCK_ADJUSTMENT_REQUESTED",
+        entityType: "STOCK_ADJUSTMENT",
+        entityId: adjustment.id,
+        details: {
+          referenceNo,
+          productId,
+          productName: product.name,
+          locationId,
+          locationName: location.name,
+          currentQuantity: currentLevel?.quantity ?? 0,
+          quantityChange,
+          reason: cleanReason,
+          status: "PENDING",
+        },
+      },
+    });
+
+    return {
+      adjustmentId: adjustment.id,
+      referenceNo,
+      status: adjustment.status,
+    };
+  });
+}
+
+// ==========================================
+// OWNER APPROVAL / REJECTION
+// ==========================================
+
+export async function reviewStockAdjustment(
+  input: StockAdjustmentReviewInput,
+) {
+  const {
+    adjustmentId,
+    reviewerId,
+    decision,
+    reviewNote,
+  } = input;
+
+  if (!adjustmentId || !reviewerId) {
+    throw new Error(
+      "Adjustment and reviewer are required.",
+    );
+  }
+
+  if (
+    decision !== "APPROVED" &&
+    decision !== "REJECTED"
+  ) {
+    throw new Error("Invalid adjustment decision.");
+  }
+
+  const cleanReviewNote = reviewNote?.trim() || null;
+
+  if (
+    cleanReviewNote &&
+    cleanReviewNote.length > 1000
+  ) {
+    throw new Error(
+      "Review note cannot exceed 1000 characters.",
+    );
+  }
+
+  return db.$transaction(async (tx) => {
+    const reviewer = await tx.user.findFirst({
+      where: {
+        id: reviewerId,
+        role: "OWNER",
+        active: true,
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
+    if (!reviewer) {
+      throw new Error(
+        "Only an active OWNER can review adjustments.",
+      );
+    }
+
+    const adjustment = await tx.stockAdjustment.findUnique({
+      where: {
+        id: adjustmentId,
+      },
+      include: {
+        product: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        location: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+    });
+
+    if (!adjustment) {
+      throw new Error(
+        "Stock adjustment request not found.",
+      );
+    }
+
+    if (adjustment.status !== "PENDING") {
+      throw new Error(
+        "This adjustment has already been reviewed.",
+      );
+    }
+
+    // Claim the pending request.
+    // If any later operation fails, the transaction rolls back.
+    const claimed = await tx.stockAdjustment.updateMany({
+      where: {
+        id: adjustmentId,
+        status: "PENDING",
+      },
+      data: {
+        status: decision,
+        reviewerId,
+        reviewedAt: new Date(),
+        reviewNote: cleanReviewNote,
+      },
+    });
+
+    if (claimed.count !== 1) {
+      throw new Error(
+        "This adjustment has already been reviewed. Refresh and try again.",
+      );
+    }
+
+    let movementId: string | null = null;
+
+    if (decision === "APPROVED") {
+      const change = adjustment.quantityChange;
+      const absoluteChange = Math.abs(change);
+
+      if (
+        !Number.isSafeInteger(absoluteChange) ||
+        absoluteChange <= 0 ||
+        absoluteChange > MAX_DB_INT
+      ) {
+        throw new Error(
+          "Invalid adjustment quantity.",
+        );
+      }
+
+      if (change > 0) {
+        // Increase stock without exceeding the database integer limit.
+        const updated = await tx.stockLevel.updateMany({
+          where: {
+            productId: adjustment.productId,
+            locationId: adjustment.locationId,
+            quantity: {
+              lte: MAX_DB_INT - absoluteChange,
+            },
+          },
+          data: {
+            quantity: {
+              increment: absoluteChange,
+            },
+          },
+        });
+
+        if (updated.count === 0) {
+          const existingLevel = await tx.stockLevel.findUnique({
+            where: {
+              productId_locationId: {
+                productId: adjustment.productId,
+                locationId: adjustment.locationId,
+              },
+            },
+            select: {
+              quantity: true,
+            },
+          });
+
+          if (existingLevel) {
+            throw new Error(
+              "Adjusted stock would exceed the maximum allowed quantity.",
+            );
+          }
+
+          await tx.stockLevel.create({
+            data: {
+              productId: adjustment.productId,
+              locationId: adjustment.locationId,
+              quantity: absoluteChange,
+            },
+          });
+        }
+      } else {
+        // Decrease stock only when sufficient quantity exists.
+        const deduction = await tx.stockLevel.updateMany({
+          where: {
+            productId: adjustment.productId,
+            locationId: adjustment.locationId,
+            quantity: {
+              gte: absoluteChange,
+            },
+          },
+          data: {
+            quantity: {
+              decrement: absoluteChange,
+            },
+          },
+        });
+
+        if (deduction.count !== 1) {
+          throw new Error(
+            `Insufficient stock to approve this adjustment. At least ${absoluteChange} bottles must be available.`,
+          );
+        }
+      }
+
+      // Record the adjustment movement.
+      // Movement quantity remains positive; direction is represented
+      // by fromLocationId or toLocationId.
+      const movement = await tx.stockMovement.create({
+        data: {
+          type: "ADJUSTMENT",
+          quantity: absoluteChange,
+          note: `Adjustment ${adjustment.referenceNo}: ${adjustment.reason}`,
+          productId: adjustment.productId,
+          ...(change > 0
+            ? {
+                toLocationId: adjustment.locationId,
+              }
+            : {
+                fromLocationId: adjustment.locationId,
+              }),
+          createdById: reviewerId,
+        },
+      });
+
+      movementId = movement.id;
+
+      await tx.stockAdjustment.update({
+        where: {
+          id: adjustment.id,
+        },
+        data: {
+          movementId: movement.id,
+        },
+      });
+    }
+
+    await tx.activityLog.create({
+      data: {
+        userId: reviewerId,
+        action:
+          decision === "APPROVED"
+            ? "STOCK_ADJUSTMENT_APPROVED"
+            : "STOCK_ADJUSTMENT_REJECTED",
+        entityType: "STOCK_ADJUSTMENT",
+        entityId: adjustment.id,
+        details: {
+          referenceNo: adjustment.referenceNo,
+          productId: adjustment.productId,
+          productName: adjustment.product.name,
+          locationId: adjustment.locationId,
+          locationName: adjustment.location.name,
+          quantityChange: adjustment.quantityChange,
+          reason: adjustment.reason,
+          decision,
+          reviewNote: cleanReviewNote,
+          movementId,
+          requestedById: adjustment.requesterId,
+          seasonalWorkerId: adjustment.seasonalWorkerId,
+          seasonalAssignmentId:
+            adjustment.seasonalAssignmentId,
+        },
+      },
+    });
+
+    return {
+      adjustmentId: adjustment.id,
+      referenceNo: adjustment.referenceNo,
+      status: decision,
+      movementId,
     };
   });
 }

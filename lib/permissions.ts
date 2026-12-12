@@ -77,15 +77,16 @@ const rolePermissions: Record<UserRole, Permission[]> = {
     "wine:close",
   ],
 
- ENCODER: [
-  "dashboard:view",
-  "stock:view",
-  "stock:receive",
-  "stock:dispatch",
-  "products:view",
-  "wine:view",
-  "wine:close",
-],
+  ENCODER: [
+    "dashboard:view",
+    "stock:view",
+    "stock:receive",
+    "stock:dispatch",
+    "stock:adjustment:request",
+    "products:view",
+    "wine:view",
+    "wine:close",
+  ],
 
   // Seasonal permissions are read from UserPermission in the database.
   SEASONAL_WORKER: [],

@@ -31,6 +31,10 @@ export default async function DashboardPage({
   const canReceive = permissions.has("stock:receive");
   const canDispatch = permissions.has("stock:dispatch");
 
+  const canRequestAdjustment = permissions.has(
+    "stock:adjustment:request",
+  );
+
   const cardClass =
     "group rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md";
 
@@ -167,6 +171,26 @@ export default async function DashboardPage({
                 </p>
                 <p className="mt-4 text-sm font-medium text-blue-700">
                   Open Dispatch →
+                </p>
+              </Link>
+            )}
+
+            {(canRequestAdjustment || isOwner) && (
+              <Link
+                href="/stock-adjustments"
+                className={cardClass}
+              >
+                <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+                  <span className="text-xl">±</span>
+                </div>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Stock Adjustments
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-gray-500">
+                  Request stock corrections and review pending adjustments.
+                </p>
+                <p className="mt-4 text-sm font-medium text-blue-700">
+                  Open Adjustments →
                 </p>
               </Link>
             )}
