@@ -1,10 +1,5 @@
-"use server";
 
-import {
-  getAssignablePermissions,
-  permissionCodeMap,
-  type Permission,
-} from "@/lib/permissions";
+"use server";
 
 import { randomBytes } from "node:crypto";
 import { hash } from "bcryptjs";
@@ -13,14 +8,8 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/require-auth";
 
-async function requireOwner() {
-  const user = await requirePermission("seasonal-workers:manage");
-
-  if (user.role !== "OWNER") {
-    redirect("/");
-  }
-
-  return user;
+async function requireSeasonalWorkerManager() {
+  return requirePermission("seasonal-workers:manage");
 }
 
 function isValidPin(pin: string) {
@@ -41,7 +30,7 @@ function isUniqueConstraintError(error: unknown) {
  * Its random password is never shown or given to workers.
  */
 export async function createSeasonalWorkerAccountAction() {
-  const actor = await requireOwner();
+  const actor = await requireSeasonalWorkerManager();
 
   const existingAccount = await db.user.findFirst({
     where: {
@@ -106,7 +95,7 @@ export async function createSeasonalWorkerAccountAction() {
 export async function registerSeasonalWorkerAction(
   formData: FormData,
 ) {
-  const actor = await requireOwner();
+  const actor = await requireSeasonalWorkerManager();
 
   const name = String(formData.get("name") ?? "").trim();
   const pin = String(formData.get("pin") ?? "");
@@ -155,7 +144,7 @@ export async function registerSeasonalWorkerAction(
 export async function assignSeasonalWorkerAction(
   formData: FormData,
 ) {
-  const actor = await requireOwner();
+  const actor = await requireSeasonalWorkerManager();
 
   const workerId = String(formData.get("workerId") ?? "");
 
@@ -295,7 +284,7 @@ export async function assignSeasonalWorkerAction(
 export async function endSeasonalWorkerAssignmentAction(
   formData: FormData,
 ) {
-  const actor = await requireOwner();
+  const actor = await requireSeasonalWorkerManager();
 
   const assignmentId = String(
     formData.get("assignmentId") ?? "",
@@ -385,7 +374,7 @@ export async function endSeasonalWorkerAssignmentAction(
 export async function toggleSeasonalWorkerActiveAction(
   formData: FormData,
 ) {
-  const actor = await requireOwner();
+  const actor = await requireSeasonalWorkerManager();
 
   const workerId = String(formData.get("workerId") ?? "");
 
@@ -503,7 +492,7 @@ export async function toggleSeasonalWorkerActiveAction(
 export async function resetSeasonalWorkerPinAction(
   formData: FormData,
 ) {
-  const actor = await requireOwner();
+  const actor = await requireSeasonalWorkerManager();
 
   const workerId = String(formData.get("workerId") ?? "");
   const pin = String(formData.get("pin") ?? "");
@@ -564,124 +553,4 @@ export async function resetSeasonalWorkerPinAction(
 
   revalidatePath("/seasonal-workers");
   redirect("/seasonal-workers?success=pinreset");
-}
-
-/**
- * Saves the permissions assigned to the one shared seasonal account.
- * Only the OWNER can perform this action.
- *
- * Protected permissions are never accepted, even if submitted manually.
- */
-export async function saveSeasonalWorkerPermissionsAction(
-  formData: FormData,
-) {
-  const actor = await requirePermission("permissions:manage");
-
-  if (actor.role !== "OWNER") {
-    redirect("/");
-  }
-
-  const allowedPermissions = getAssignablePermissions();
-  const allowedSet = new Set<string>(allowedPermissions);
-
-  const submittedValues = formData
-    .getAll("permissions")
-    .map((value) => String(value));
-
-  // Reject invalid or protected permission values.
-  if (submittedValues.some((value) => !allowedSet.has(value))) {
-    redirect("/seasonal-workers?error=invalid_permissions");
-  }
-
-  const selectedPermissions = [
-    ...new Set(submittedValues),
-  ] as Permission[];
-
-  const account = await db.user.findFirst({
-    where: {
-      role: "SEASONAL_WORKER",
-    },
-    select: {
-      id: true,
-      username: true,
-    },
-  });
-
-  if (!account) {
-    redirect("/seasonal-workers?error=no_account");
-  }
-
-  await db.$transaction(async (tx) => {
-    const existingGrants = await tx.userPermission.findMany({
-      where: {
-        userId: account.id,
-      },
-      select: {
-        permission: true,
-      },
-    });
-
-    const existingPermissions = existingGrants.map(
-      (grant) => grant.permission,
-    );
-
-    const selectedCodes = selectedPermissions.map(
-      (permission) => permissionCodeMap[permission],
-    );
-
-    const addedPermissions = selectedPermissions.filter(
-      (permission) =>
-        !existingPermissions.includes(permissionCodeMap[permission]),
-    );
-
-    const removedPermissions = existingPermissions.filter(
-      (code) => !selectedCodes.includes(code),
-    );
-
-    if (removedPermissions.length > 0) {
-      await tx.userPermission.deleteMany({
-        where: {
-          userId: account.id,
-          permission: {
-            in: removedPermissions,
-          },
-        },
-      });
-    }
-
-    if (addedPermissions.length > 0) {
-      await tx.userPermission.createMany({
-        data: addedPermissions.map((permission) => ({
-          userId: account.id,
-          permission: permissionCodeMap[permission],
-          grantedById: actor.id,
-        })),
-        skipDuplicates: true,
-      });
-    }
-
-    // Record the change only when something actually changed.
-    if (
-      addedPermissions.length > 0 ||
-      removedPermissions.length > 0
-    ) {
-      await tx.activityLog.create({
-        data: {
-          userId: actor.id,
-          action: "SEASONAL_WORKER_PERMISSIONS_UPDATED",
-          entityType: "USER",
-          entityId: account.id,
-          details: {
-            accountUsername: account.username,
-            grantedPermissions: addedPermissions,
-            revokedPermissions: removedPermissions,
-            changedBy: actor.name,
-          },
-        },
-      });
-    }
-  });
-
-  revalidatePath("/seasonal-workers");
-  redirect("/seasonal-workers?success=permissions_updated");
 }

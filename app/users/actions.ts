@@ -6,10 +6,19 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/require-auth";
+import {
+  getAssignablePermissions,
+  permissionCodeMap,
+  type Permission,
+} from "@/lib/permissions";
 import type { UserRole } from "@/generated/prisma/client";
 
-async function requireOwner() {
-  const user = await requirePermission("users:manage");
+async function requireUserManager() {
+  return requirePermission("users:manage");
+}
+
+async function requirePermissionManager() {
+  const user = await requirePermission("permissions:manage");
 
   if (user.role !== "OWNER") {
     redirect("/");
@@ -32,7 +41,7 @@ function isUniqueConstraintError(error: unknown) {
 }
 
 export async function createUserAction(formData: FormData) {
-  const actor = await requireOwner();
+  const actor = await requireUserManager();
 
   const name = String(formData.get("name") ?? "").trim();
   const username = String(formData.get("username") ?? "").trim();
@@ -96,12 +105,15 @@ export async function createUserAction(formData: FormData) {
 }
 
 export async function changeUserRoleAction(formData: FormData) {
-  const actor = await requireOwner();
+  const actor = await requireUserManager();
 
   const userId = String(formData.get("userId") ?? "");
   const roleValue = String(formData.get("role") ?? "");
 
-  if (!userId || (roleValue !== "ADMIN" && roleValue !== "ENCODER")) {
+  if (
+    !userId ||
+    (roleValue !== "ADMIN" && roleValue !== "ENCODER")
+  ) {
     redirect("/users?error=role");
   }
 
@@ -109,7 +121,6 @@ export async function changeUserRoleAction(formData: FormData) {
     where: { id: userId },
     select: {
       id: true,
-      name: true,
       username: true,
       role: true,
       isTemporary: true,
@@ -120,11 +131,12 @@ export async function changeUserRoleAction(formData: FormData) {
     redirect("/users?error=notfound");
   }
 
-  if (target.role === "OWNER" || target.isTemporary) {
-    redirect("/users?error=protected");
-  }
-
-  if (target.role === "SEASONAL_WORKER") {
+  if (
+    target.id === actor.id ||
+    target.role === "OWNER" ||
+    target.role === "SEASONAL_WORKER" ||
+    target.isTemporary
+  ) {
     redirect("/users?error=protected");
   }
 
@@ -138,7 +150,6 @@ export async function changeUserRoleAction(formData: FormData) {
       data: { role: roleValue as UserRole },
     });
 
-    // Force a fresh login with the new role.
     await tx.session.deleteMany({
       where: { userId: target.id },
     });
@@ -163,7 +174,7 @@ export async function changeUserRoleAction(formData: FormData) {
 }
 
 export async function toggleUserActiveAction(formData: FormData) {
-  const actor = await requireOwner();
+  const actor = await requireUserManager();
 
   const userId = String(formData.get("userId") ?? "");
 
@@ -175,7 +186,6 @@ export async function toggleUserActiveAction(formData: FormData) {
     where: { id: userId },
     select: {
       id: true,
-      name: true,
       username: true,
       role: true,
       active: true,
@@ -188,15 +198,12 @@ export async function toggleUserActiveAction(formData: FormData) {
   }
 
   if (
+    target.id === actor.id ||
     target.role === "OWNER" ||
     target.role === "SEASONAL_WORKER" ||
     target.isTemporary
   ) {
     redirect("/users?error=protected");
-  }
-
-  if (target.id === actor.id) {
-    redirect("/users?error=self");
   }
 
   const newActiveStatus = !target.active;
@@ -207,7 +214,6 @@ export async function toggleUserActiveAction(formData: FormData) {
       data: { active: newActiveStatus },
     });
 
-    // Invalidate all sessions when account status changes.
     await tx.session.deleteMany({
       where: { userId: target.id },
     });
@@ -215,7 +221,9 @@ export async function toggleUserActiveAction(formData: FormData) {
     await tx.activityLog.create({
       data: {
         userId: actor.id,
-        action: newActiveStatus ? "USER_ACTIVATED" : "USER_DEACTIVATED",
+        action: newActiveStatus
+          ? "USER_ACTIVATED"
+          : "USER_DEACTIVATED",
         entityType: "USER",
         entityId: target.id,
         details: {
@@ -230,4 +238,134 @@ export async function toggleUserActiveAction(formData: FormData) {
   redirect(
     `/users?success=${newActiveStatus ? "activated" : "deactivated"}`,
   );
+}
+
+export async function updateUserPermissionsAction(
+  formData: FormData,
+) {
+  const actor = await requirePermissionManager();
+
+  const userId = String(formData.get("userId") ?? "");
+
+  if (!userId) {
+    redirect("/users?error=notfound");
+  }
+
+  const target = await db.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      name: true,
+      username: true,
+      role: true,
+    },
+  });
+
+  if (!target) {
+    redirect("/users?error=notfound");
+  }
+
+  if (target.role === "OWNER") {
+    redirect("/users?error=protected");
+  }
+
+  const assignablePermissions = getAssignablePermissions();
+  const allowedPermissions = new Set<Permission>(
+    assignablePermissions,
+  );
+
+  const submittedPermissions = new Set(
+    formData
+      .getAll("permissions")
+      .map((value) => String(value)),
+  );
+
+  const selectedPermissions: Permission[] = [];
+
+  for (const value of submittedPermissions) {
+    if (!allowedPermissions.has(value as Permission)) {
+      redirect("/users?error=permission");
+    }
+
+    selectedPermissions.push(value as Permission);
+  }
+
+  const selectedCodes = new Set(
+    selectedPermissions.map(
+      (permission) => permissionCodeMap[permission],
+    ),
+  );
+
+  const existingGrants = await db.userPermission.findMany({
+    where: { userId: target.id },
+    select: { permission: true },
+  });
+
+  const existingCodes = new Set(
+    existingGrants.map((grant) => grant.permission),
+  );
+
+  const permissionsToGrant = selectedPermissions.filter(
+    (permission) =>
+      !existingCodes.has(permissionCodeMap[permission]),
+  );
+
+  const permissionsToRevoke = existingGrants
+    .filter((grant) => !selectedCodes.has(grant.permission))
+    .map((grant) => grant.permission);
+
+  if (
+    permissionsToGrant.length === 0 &&
+    permissionsToRevoke.length === 0
+  ) {
+    redirect("/users?success=permissions");
+  }
+
+  await db.$transaction(async (tx) => {
+    if (permissionsToRevoke.length > 0) {
+      await tx.userPermission.deleteMany({
+        where: {
+          userId: target.id,
+          permission: {
+            in: permissionsToRevoke,
+          },
+        },
+      });
+    }
+
+    if (permissionsToGrant.length > 0) {
+      await tx.userPermission.createMany({
+        data: permissionsToGrant.map((permission) => ({
+          userId: target.id,
+          permission: permissionCodeMap[permission],
+          grantedById: actor.id,
+        })),
+      });
+    }
+
+    await tx.activityLog.create({
+      data: {
+        userId: actor.id,
+        action: "USER_PERMISSIONS_UPDATED",
+        entityType: "USER",
+        entityId: target.id,
+        details: {
+          targetName: target.name,
+          targetUsername: target.username,
+          granted: permissionsToGrant,
+          revoked: permissionsToRevoke,
+        },
+      },
+    });
+  });
+
+  revalidatePath("/users");
+  revalidatePath("/");
+  revalidatePath("/stock");
+  revalidatePath("/products");
+  revalidatePath("/reports");
+  revalidatePath("/stock-adjustments");
+  revalidatePath("/seasonal-workers");
+
+  redirect("/users?success=permissions");
 }

@@ -19,20 +19,24 @@ export default async function DashboardPage({
   const permissions = await getUserPermissions(user);
   const { error } = await searchParams;
 
-  const isOwner = user.role === "OWNER";
-  const isEncoder = user.role === "ENCODER";
-
+  // Dashboard visibility is controlled by individual permissions.
   const canViewStock = permissions.has("stock:view");
-  const canViewProducts =
-    !isEncoder && permissions.has("products:view");
- const canViewReports =
-  user.role === "OWNER" || user.role === "ADMIN";
+  const canViewProducts = permissions.has("products:view");
+  const canViewReports = permissions.has("reports:view");
 
   const canReceive = permissions.has("stock:receive");
   const canDispatch = permissions.has("stock:dispatch");
 
   const canRequestAdjustment = permissions.has(
     "stock:adjustment:request",
+  );
+  const canApproveAdjustment = permissions.has(
+    "stock:adjustment:approve",
+  );
+
+  const canManageUsers = permissions.has("users:manage");
+  const canManageSeasonalWorkers = permissions.has(
+    "seasonal-workers:manage",
   );
 
   const cardClass =
@@ -175,7 +179,7 @@ export default async function DashboardPage({
               </Link>
             )}
 
-            {(canRequestAdjustment || isOwner) && (
+            {(canRequestAdjustment || canApproveAdjustment) && (
               <Link
                 href="/stock-adjustments"
                 className={cardClass}
@@ -195,38 +199,38 @@ export default async function DashboardPage({
               </Link>
             )}
 
-            {isOwner && (
-              <>
-                <Link href="/users" className={cardClass}>
-                  <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-orange-50 text-orange-700">
-                    <span className="text-xl">U</span>
-                  </div>
-                  <h3 className="text-lg font-semibold text-gray-900">
-                    User Management
-                  </h3>
-                  <p className="mt-2 text-sm leading-6 text-gray-500">
-                    Create users and manage their system access.
-                  </p>
-                  <p className="mt-4 text-sm font-medium text-blue-700">
-                    Manage Users →
-                  </p>
-                </Link>
+            {canManageUsers && (
+              <Link href="/users" className={cardClass}>
+                <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-orange-50 text-orange-700">
+                  <span className="text-xl">U</span>
+                </div>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  User Management
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-gray-500">
+                  Create users and manage their system access.
+                </p>
+                <p className="mt-4 text-sm font-medium text-blue-700">
+                  Manage Users →
+                </p>
+              </Link>
+            )}
 
-                <Link href="/seasonal-workers" className={cardClass}>
-                  <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
-                    <span className="text-xl">W</span>
-                  </div>
-                  <h3 className="text-lg font-semibold text-gray-900">
-                    Seasonal Worker Management
-                  </h3>
-                  <p className="mt-2 text-sm leading-6 text-gray-500">
-                    Register workers, manage assignments, and control the shared account.
-                  </p>
-                  <p className="mt-4 text-sm font-medium text-blue-700">
-                    Manage Workers →
-                  </p>
-                </Link>
-              </>
+            {canManageSeasonalWorkers && (
+              <Link href="/seasonal-workers" className={cardClass}>
+                <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+                  <span className="text-xl">W</span>
+                </div>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Seasonal Worker Management
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-gray-500">
+                  Register workers, manage assignments, and control the shared account.
+                </p>
+                <p className="mt-4 text-sm font-medium text-blue-700">
+                  Manage Workers →
+                </p>
+              </Link>
             )}
           </div>
         </section>

@@ -1069,24 +1069,43 @@ export async function reviewStockAdjustment(
   }
 
   return db.$transaction(async (tx) => {
+      // Verify that the reviewer is an active account.
     const reviewer = await tx.user.findFirst({
       where: {
         id: reviewerId,
-        role: "OWNER",
         active: true,
       },
       select: {
         id: true,
         name: true,
+        role: true,
       },
     });
 
     if (!reviewer) {
-      throw new Error(
-        "Only an active OWNER can review adjustments.",
-      );
+      throw new Error("Reviewer account is not active or does not exist.");
     }
 
+    // OWNER can always review. Other accounts need an explicit grant.
+    if (reviewer.role !== "OWNER") {
+      const permissionGrant = await tx.userPermission.findUnique({
+        where: {
+          userId_permission: {
+            userId: reviewerId,
+            permission: "STOCK_ADJUSTMENT_APPROVE",
+          },
+        },
+        select: {
+          userId: true,
+        },
+      });
+
+      if (!permissionGrant) {
+        throw new Error(
+          "You do not have permission to review stock adjustments.",
+        );
+      }
+    }
     const adjustment = await tx.stockAdjustment.findUnique({
       where: {
         id: adjustmentId,

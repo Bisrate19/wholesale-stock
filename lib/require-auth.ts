@@ -4,7 +4,6 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
 
 import {
-  hasRolePermission,
   isProtectedPermission,
   permissionCodeMap,
   type Permission,
@@ -23,31 +22,20 @@ export async function requireAuth() {
 export async function getUserPermissions(
   user: Awaited<ReturnType<typeof requireAuth>>,
 ): Promise<Set<Permission>> {
-  // OWNER has every permission.
+  // OWNER always has every permission.
   if (user.role === "OWNER") {
     return new Set(Object.keys(permissionCodeMap) as Permission[]);
   }
 
-  // ADMIN and ENCODER use their existing default role permissions.
-  if (user.role === "ADMIN" || user.role === "ENCODER") {
-    return new Set(
-      (Object.keys(permissionCodeMap) as Permission[]).filter(
-        (permission) => hasRolePermission(user.role, permission),
-      ),
-    );
-  }
-
-  // Seasonal workers must have a valid active assignment.
+  // A seasonal worker must have a valid active assignment.
   if (
-    user.role !== "SEASONAL_WORKER" ||
-    !user.seasonalWorkerId ||
-    !user.seasonalAssignmentId
+    user.role === "SEASONAL_WORKER" &&
+    (!user.seasonalWorkerId || !user.seasonalAssignmentId)
   ) {
     return new Set();
   }
 
-  // Read seasonal-worker permissions directly from the database.
-  // This makes grants and revocations effective on the next request.
+  // All non-OWNER accounts use their individual database grants.
   const grants = await db.userPermission.findMany({
     where: {
       userId: user.id,
@@ -73,10 +61,12 @@ export async function getUserPermissions(
 export async function requirePermission(permission: Permission) {
   const user = await requireAuth();
 
+  // OWNER bypasses individual permission checks.
   if (user.role === "OWNER") {
     return user;
   }
 
+  // Non-OWNER accounts can never manage permissions.
   if (isProtectedPermission(permission)) {
     redirect("/?error=forbidden");
   }

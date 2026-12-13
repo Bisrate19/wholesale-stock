@@ -31,7 +31,9 @@ export default async function StockAdjustmentsPage({
     "stock:adjustment:request",
   );
 
-  const canReview = user.role === "OWNER";
+  const canReview = permissions.has(
+    "stock:adjustment:approve",
+  );
 
   const [products, warehouses, adjustments, stockLevels] =
     await Promise.all([
@@ -116,9 +118,8 @@ export default async function StockAdjustmentsPage({
       }),
     ]);
 
-   const warehouse = warehouses.length === 1
-    ? warehouses[0]
-    : null;
+  const warehouse =
+    warehouses.length === 1 ? warehouses[0] : null;
 
   function formatDate(date: Date) {
     return date.toLocaleString("en-ET", {
@@ -301,7 +302,7 @@ export default async function StockAdjustmentsPage({
 
                 <p className="mt-1 text-gray-600">
                   Your request will not change stock until
-                  an OWNER approves it.
+                  an authorized reviewer approves it.
                 </p>
               </div>
 
@@ -510,7 +511,7 @@ export default async function StockAdjustmentsPage({
                     )}
                   </div>
 
-                  {/* OWNER REVIEW */}
+                  {/* AUTHORIZED REVIEWER ACTIONS */}
                   {canReview &&
                     adjustment.status === "PENDING" && (
                       <div className="border-t p-4">

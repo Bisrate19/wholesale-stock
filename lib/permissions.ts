@@ -1,8 +1,5 @@
 
-import type {
-  UserRole,
-  PermissionCode,
-} from "../generated/prisma/client";
+import type { PermissionCode } from "../generated/prisma/client";
 
 export type Permission =
   | "dashboard:view"
@@ -20,6 +17,7 @@ export type Permission =
   | "wine:return"
   | "wine:close"
   | "activities:view"
+  | "reports:view"
   | "users:manage"
   | "seasonal-workers:manage"
   | "permissions:manage";
@@ -44,53 +42,15 @@ export const permissionCodeMap: Record<Permission, PermissionCode> = {
   "wine:close": "WINE_CLOSE",
 
   "activities:view": "ACTIVITIES_VIEW",
+  "reports:view": "REPORTS_VIEW",
 
   "users:manage": "USERS_MANAGE",
   "seasonal-workers:manage": "SEASONAL_WORKERS_MANAGE",
   "permissions:manage": "PERMISSIONS_MANAGE",
 };
 
-// These permissions must never be granted to non-OWNER accounts.
-const protectedPermissions: Permission[] = [
-  "stock:adjustment:approve",
-  "users:manage",
-  "seasonal-workers:manage",
-  "permissions:manage",
-];
-
-const rolePermissions: Record<UserRole, Permission[]> = {
-  OWNER: Object.keys(permissionCodeMap) as Permission[],
-
-  ADMIN: [
-    "dashboard:view",
-    "stock:view",
-    "stock:receive",
-    "stock:dispatch",
-    "stock:adjustment:request",
-    "products:view",
-    "products:manage",
-    "categories:manage",
-    "wine:price",
-    "wine:view",
-    "wine:load",
-    "wine:return",
-    "wine:close",
-  ],
-
-  ENCODER: [
-    "dashboard:view",
-    "stock:view",
-    "stock:receive",
-    "stock:dispatch",
-    "stock:adjustment:request",
-    "products:view",
-    "wine:view",
-    "wine:close",
-  ],
-
-  // Seasonal permissions are read from UserPermission in the database.
-  SEASONAL_WORKER: [],
-};
+// Only permission management itself is permanently OWNER-only.
+const protectedPermissions: Permission[] = ["permissions:manage"];
 
 export function isProtectedPermission(
   permission: Permission,
@@ -98,27 +58,7 @@ export function isProtectedPermission(
   return protectedPermissions.includes(permission);
 }
 
-export function hasRolePermission(
-  role: UserRole,
-  permission: Permission,
-): boolean {
-  if (role === "OWNER") {
-    return true;
-  }
-
-  if (isProtectedPermission(permission)) {
-    return false;
-  }
-
-  return rolePermissions[role].includes(permission);
-}
-
-export function getRolePermissions(
-  role: UserRole,
-): Permission[] {
-  return [...rolePermissions[role]];
-}
-
+// OWNER can assign every permission except permissions:manage.
 export function getAssignablePermissions(): Permission[] {
   return (Object.keys(permissionCodeMap) as Permission[]).filter(
     (permission) => !isProtectedPermission(permission),
