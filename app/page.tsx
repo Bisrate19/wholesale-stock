@@ -25,8 +25,8 @@ export default async function DashboardPage({
   const canViewStock = permissions.has("stock:view");
   const canViewProducts =
     !isEncoder && permissions.has("products:view");
-  const canViewReports =
-    !isEncoder && canViewStock;
+ const canViewReports =
+  user.role === "OWNER" || user.role === "ADMIN";
 
   const canReceive = permissions.has("stock:receive");
   const canDispatch = permissions.has("stock:dispatch");

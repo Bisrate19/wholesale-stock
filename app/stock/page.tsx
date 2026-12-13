@@ -81,6 +81,47 @@ export default async function StockPage() {
     take: 50,
   });
 
+  // Latest 50 approved stock adjustments
+  const adjustments = await db.stockAdjustment.findMany({
+    where: {
+      status: "APPROVED",
+    },
+    include: {
+      product: true,
+      location: true,
+      requester: {
+        select: {
+          name: true,
+          username: true,
+        },
+      },
+      reviewer: {
+        select: {
+          name: true,
+          username: true,
+        },
+      },
+      seasonalWorker: {
+        select: {
+          name: true,
+        },
+      },
+      seasonalAssignment: {
+        include: {
+          worker: {
+            select: {
+              name: true,
+            },
+          },
+        },
+      },
+    },
+    orderBy: {
+      reviewedAt: "desc",
+    },
+    take: 50,
+  });
+
   // Collect IDs for activity-log lookup
   const receivingIds = receivingMovements.map(
     (movement) => movement.id,
@@ -302,7 +343,7 @@ export default async function StockPage() {
       </section>
 
       {/* RECENT STOCK DISPATCHES */}
-      <section>
+      <section className="mb-10">
         <h2 className="mb-4 text-xl font-semibold">
           Recent Stock Dispatches
         </h2>
@@ -437,6 +478,123 @@ export default async function StockPage() {
                 </div>
               );
             })}
+          </div>
+        )}
+      </section>
+
+      {/* RECENT APPROVED STOCK ADJUSTMENTS */}
+      <section className="mb-10">
+        <h2 className="mb-2 text-xl font-semibold">
+          Recent Stock Adjustments
+        </h2>
+
+        <p className="mb-4 text-sm text-gray-500">
+          Approved stock corrections that have changed warehouse balances.
+        </p>
+
+        {adjustments.length === 0 ? (
+          <p>No approved stock adjustments found.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b">
+                  <th className="py-3 pr-4">Approved Date</th>
+                  <th className="pr-4">Reference</th>
+                  <th className="pr-4">Product</th>
+                  <th className="pr-4">Warehouse</th>
+                  <th className="pr-4">Adjustment</th>
+                  <th className="pr-4">Reason</th>
+                  <th className="pr-4">Requested By</th>
+                  <th className="pr-4">Approved By</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {adjustments.map((adjustment) => {
+                  const crateSize =
+                    adjustment.product.bottlesPerCrate;
+
+                  const absoluteQuantity = Math.abs(
+                    adjustment.quantityChange,
+                  );
+
+                  const crates = Math.floor(
+                    absoluteQuantity / crateSize,
+                  );
+
+                  const bottles =
+                    absoluteQuantity % crateSize;
+
+                  const direction =
+                    adjustment.quantityChange > 0
+                      ? "Added"
+                      : "Removed";
+
+                  const actualWorker =
+                    adjustment.seasonalWorker?.name ??
+                    adjustment.seasonalAssignment?.worker.name;
+
+                  const requester = actualWorker
+                    ? `${actualWorker} (seasonal-worker)`
+                    : `${adjustment.requester.name} (${adjustment.requester.username})`;
+
+                  return (
+                    <tr
+                      key={adjustment.id}
+                      className="border-b"
+                    >
+                      <td className="py-3 pr-4 whitespace-nowrap">
+                        {adjustment.reviewedAt?.toLocaleString(
+                          "en-ET",
+                          {
+                            timeZone: "Africa/Addis_Ababa",
+                          },
+                        ) ?? "—"}
+                      </td>
+
+                      <td className="pr-4 whitespace-nowrap">
+                        {adjustment.referenceNo}
+                      </td>
+
+                      <td className="pr-4">
+                        {adjustment.product.name}
+                      </td>
+
+                      <td className="pr-4">
+                        {adjustment.location.name}
+                      </td>
+
+                      <td className="pr-4 whitespace-nowrap font-medium">
+                        <span
+                          className={
+                            adjustment.quantityChange > 0
+                              ? "text-green-700"
+                              : "text-red-700"
+                          }
+                        >
+                          {direction}: {crates} crates, {bottles} bottles
+                        </span>
+                      </td>
+
+                      <td className="pr-4">
+                        {adjustment.reason}
+                      </td>
+
+                      <td className="pr-4">
+                        {requester}
+                      </td>
+
+                      <td className="pr-4">
+                        {adjustment.reviewer
+                          ? `${adjustment.reviewer.name} (${adjustment.reviewer.username})`
+                          : "Not recorded"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
