@@ -145,6 +145,53 @@ export default async function ReportsPage({
     },
   });
 
+  // Approved adjustments are queried separately from receiving and dispatch.
+  // The approval date is used for the report date filter.
+  const approvedAdjustments = await db.stockAdjustment.findMany({
+    where: {
+      status: "APPROVED",
+      reviewedAt: {
+        not: null,
+        ...(fromDate ? { gte: fromDate } : {}),
+        ...(toDate ? { lt: toDate } : {}),
+      },
+      ...(productId ? { productId } : {}),
+    },
+    include: {
+      product: {
+        select: {
+          name: true,
+          bottlesPerCrate: true,
+        },
+      },
+      location: {
+        select: {
+          name: true,
+        },
+      },
+      requester: {
+        select: {
+          name: true,
+          username: true,
+        },
+      },
+      reviewer: {
+        select: {
+          name: true,
+          username: true,
+        },
+      },
+      seasonalWorker: {
+        select: {
+          name: true,
+        },
+      },
+    },
+    orderBy: {
+      reviewedAt: "desc",
+    },
+  });
+
   // Find seasonal-worker attribution from existing activity logs.
   const receivingIds = movements
     .filter((movement) => movement.type === "RECEIVE")
@@ -223,6 +270,19 @@ export default async function ReportsPage({
     (sum, movement) => sum + movement.quantity,
     0,
   );
+
+  const totalAdjustmentChange = approvedAdjustments.reduce(
+    (sum, adjustment) => sum + adjustment.quantityChange,
+    0,
+  );
+
+  const totalAdjustmentIncrease = approvedAdjustments
+    .filter((adjustment) => adjustment.quantityChange > 0)
+    .reduce((sum, adjustment) => sum + adjustment.quantityChange, 0);
+
+  const totalAdjustmentDecrease = approvedAdjustments
+    .filter((adjustment) => adjustment.quantityChange < 0)
+    .reduce((sum, adjustment) => sum + Math.abs(adjustment.quantityChange), 0);
 
   function getPerformer(movement: (typeof movements)[number]) {
     const entityId =
@@ -345,6 +405,112 @@ export default async function ReportsPage({
     );
   }
 
+  function renderAdjustmentTable() {
+    if (approvedAdjustments.length === 0) {
+      return (
+        <p className="rounded-lg border p-4 text-sm text-gray-500">
+          No approved stock adjustments found for the selected filters.
+        </p>
+      );
+    }
+
+    return (
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-gray-100">
+            <tr>
+              <th className="whitespace-nowrap p-3">Approval Date</th>
+              <th className="p-3">Reference</th>
+              <th className="p-3">Product</th>
+              <th className="p-3">Warehouse</th>
+              <th className="p-3">Adjustment</th>
+              <th className="p-3">Crates</th>
+              <th className="p-3">Bottles</th>
+              <th className="p-3">Reason</th>
+              <th className="p-3">Requested By</th>
+              <th className="p-3">Approved By</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {approvedAdjustments.map((adjustment) => {
+              const absoluteChange = Math.abs(adjustment.quantityChange);
+
+              const quantity = formatQuantity(
+                absoluteChange,
+                adjustment.product.bottlesPerCrate,
+              );
+
+              const isIncrease = adjustment.quantityChange > 0;
+
+              const requesterName = adjustment.seasonalWorker?.name
+                ? `${adjustment.seasonalWorker.name} (seasonal-worker)`
+                : `${adjustment.requester.name} (${adjustment.requester.username})`;
+
+              const reviewerName = adjustment.reviewer
+                ? `${adjustment.reviewer.name} (${adjustment.reviewer.username})`
+                : "—";
+
+              return (
+                <tr key={adjustment.id} className="border-t">
+                  <td className="whitespace-nowrap p-3">
+                    {formatDate(
+                      adjustment.reviewedAt ?? adjustment.requestedAt,
+                    )}
+                  </td>
+
+                  <td className="whitespace-nowrap p-3">
+                    {adjustment.referenceNo}
+                  </td>
+
+                  <td className="p-3">
+                    {adjustment.product.name}
+                  </td>
+
+                  <td className="p-3">
+                    {adjustment.location.name}
+                  </td>
+
+                  <td className="p-3">
+                    <span
+                      className={
+                        isIncrease
+                          ? "font-medium text-green-700"
+                          : "font-medium text-red-700"
+                      }
+                    >
+                      {isIncrease ? "Increase" : "Decrease"}
+                    </span>
+                  </td>
+
+                  <td className="p-3">
+                    {quantity.crates}
+                  </td>
+
+                  <td className="p-3">
+                    {quantity.bottles}
+                  </td>
+
+                  <td className="p-3">
+                    {adjustment.reason}
+                  </td>
+
+                  <td className="whitespace-nowrap p-3">
+                    {requesterName}
+                  </td>
+
+                  <td className="whitespace-nowrap p-3">
+                    {reviewerName}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
   const selectedProduct = products.find(
     (product) => product.id === productId,
   );
@@ -357,7 +523,7 @@ export default async function ReportsPage({
         <div>
           <h1 className="text-2xl font-semibold">Stock Reports</h1>
           <p className="mt-1 text-sm text-gray-600">
-            Review warehouse balances, receiving, and dispatch activity.
+            Review warehouse balances, receiving, dispatch, and stock adjustments.
           </p>
         </div>
 
@@ -501,13 +667,27 @@ export default async function ReportsPage({
         {renderMovementTable(dispatchMovements, "DISPATCH")}
       </section>
 
+      {/* APPROVED STOCK ADJUSTMENTS */}
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-xl font-semibold">
+            Approved Stock Adjustments Report
+          </h2>
+          <p className="mt-1 text-sm text-gray-500">
+            Shows approved increases and decreases applied to warehouse stock.
+          </p>
+        </div>
+
+        {renderAdjustmentTable()}
+      </section>
+
       {/* REPORT TOTALS - KEEP AT THE BOTTOM */}
       <section className="space-y-4 border-t pt-6">
         <h2 className="text-xl font-semibold">
           Filtered Report Summary
         </h2>
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-lg border p-5">
             <p className="text-sm text-gray-500">
               Receiving Product Lines
@@ -541,6 +721,24 @@ export default async function ReportsPage({
             </p>
             <p className="mt-1 text-sm text-gray-500">
               Bottles received minus dispatched
+            </p>
+          </div>
+
+          <div className="rounded-lg border p-5">
+            <p className="text-sm text-gray-500">
+              Approved Adjustments
+            </p>
+            <p className="mt-2 text-2xl font-semibold">
+              {approvedAdjustments.length}
+            </p>
+            <p className="mt-1 text-sm text-gray-500">
+              Increase: {totalAdjustmentIncrease.toLocaleString()} bottles
+            </p>
+            <p className="text-sm text-gray-500">
+              Decrease: {totalAdjustmentDecrease.toLocaleString()} bottles
+            </p>
+            <p className="mt-1 text-sm font-medium">
+              Net adjustment: {totalAdjustmentChange.toLocaleString()} bottles
             </p>
           </div>
         </div>
