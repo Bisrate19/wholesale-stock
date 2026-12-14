@@ -25,7 +25,7 @@ export default async function DispatchPage({
     db.product.findMany({
       where: {
         active: true,
-        isWine: false,
+        
       },
       select: {
         id: true,
@@ -57,7 +57,7 @@ export default async function DispatchPage({
           locationId: warehouseId,
           product: {
             active: true,
-            isWine: false,
+           
           },
         },
         include: {

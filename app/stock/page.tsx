@@ -20,6 +20,48 @@ export default async function StockPage() {
     ],
   });
 
+  // Latest approved adjustment for each product/location in Current Stock.
+  // This query is separate from the 50-row history table so older adjustments
+  // can still be marked in Current Stock.
+  const adjustmentMarkRecords =
+    levels.length > 0
+      ? await db.stockAdjustment.findMany({
+          where: {
+            status: "APPROVED",
+            productId: {
+              in: [...new Set(levels.map((level) => level.productId))],
+            },
+            locationId: {
+              in: [...new Set(levels.map((level) => level.locationId))],
+            },
+          },
+          select: {
+            productId: true,
+            locationId: true,
+            quantityChange: true,
+            reviewedAt: true,
+          },
+          orderBy: {
+            reviewedAt: "desc",
+          },
+        })
+      : [];
+
+  // Records are ordered newest first, so keep only the first adjustment
+  // for each product/location pair.
+  const latestAdjustmentByStockKey = new Map<
+    string,
+    (typeof adjustmentMarkRecords)[number]
+  >();
+
+  for (const adjustment of adjustmentMarkRecords) {
+    const key = `${adjustment.locationId}:${adjustment.productId}`;
+
+    if (!latestAdjustmentByStockKey.has(key)) {
+      latestAdjustmentByStockKey.set(key, adjustment);
+    }
+  }
+
   // Latest 50 receiving movements
   const receivingMovements = await db.stockMovement.findMany({
     where: {
@@ -35,13 +77,14 @@ export default async function StockPage() {
           username: true,
         },
       },
-      receiving: {
-        select: {
-          referenceNo: true,
-          supplierName: true,
-          driverName: true,
-        },
-      },
+     receiving: {
+  select: {
+    referenceNo: true,
+    supplierName: true,
+    driverName: true,
+    note: true,
+  },
+},
     },
     orderBy: {
       occurredAt: "desc",
@@ -221,7 +264,41 @@ export default async function StockPage() {
                       {level.location.name}
                     </td>
 
-                    <td>{level.product.name}</td>
+                    <td>
+                      <span>{level.product.name}</span>
+                      {(() => {
+                        const adjustment = latestAdjustmentByStockKey.get(
+                          `${level.locationId}:${level.productId}`,
+                        );
+
+                        if (!adjustment) return null;
+
+                        const absoluteQuantity = Math.abs(
+                          adjustment.quantityChange,
+                        );
+                        const crates = Math.floor(
+                          absoluteQuantity / level.product.bottlesPerCrate,
+                        );
+                        const bottles =
+                          absoluteQuantity % level.product.bottlesPerCrate;
+                        const direction =
+                          adjustment.quantityChange > 0 ? "Added" : "Removed";
+                        const adjustmentDate =
+                          adjustment.reviewedAt?.toLocaleString("en-ET", {
+                            timeZone: "Africa/Addis_Ababa",
+                          }) ?? "Date not recorded";
+
+                        return (
+                          <span
+                            className="ml-1 inline-flex cursor-help align-middle text-amber-600"
+                            title={`${adjustmentDate} · ${direction}: ${crates} crates, ${bottles} bottles`}
+                            aria-label={`Stock adjusted. ${adjustmentDate}. ${direction}: ${crates} crates, ${bottles} bottles.`}
+                          >
+                            <span aria-hidden="true">●</span>
+                          </span>
+                        );
+                      })()}
+                    </td>
 
                     <td>
                       {Math.floor(
@@ -331,8 +408,9 @@ export default async function StockPage() {
                       <td className="pr-4 font-medium">
                         {performer}
                       </td>
-
-                      <td>{movement.note ?? "—"}</td>
+<td>
+  {movement.receiving?.note ?? movement.note ?? "—"}
+</td>
                     </tr>
                   );
                 })}
