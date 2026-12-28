@@ -11,7 +11,10 @@ import {
   permissionCodeMap,
   type Permission,
 } from "@/lib/permissions";
-import type { UserRole } from "@/generated/prisma/client";
+import type {
+  PermissionCode,
+  UserRole,
+} from "@/generated/prisma/client";
 
 async function requireUserManager() {
   return requirePermission("users:manage");
@@ -235,6 +238,7 @@ export async function toggleUserActiveAction(formData: FormData) {
   });
 
   revalidatePath("/users");
+
   redirect(
     `/users?success=${newActiveStatus ? "activated" : "deactivated"}`,
   );
@@ -270,6 +274,7 @@ export async function updateUserPermissionsAction(
   }
 
   const assignablePermissions = getAssignablePermissions();
+
   const allowedPermissions = new Set<Permission>(
     assignablePermissions,
   );
@@ -290,10 +295,16 @@ export async function updateUserPermissionsAction(
     selectedPermissions.push(value as Permission);
   }
 
-  const selectedCodes = new Set(
+  const selectedCodes = new Set<PermissionCode>(
     selectedPermissions.map(
       (permission) => permissionCodeMap[permission],
     ),
+  );
+
+  // Only permission codes represented by the current form are managed.
+  // Unmapped, legacy, and future permissions must not be revoked.
+  const managedCodes = new Set<PermissionCode>(
+    Object.values(permissionCodeMap),
   );
 
   const existingGrants = await db.userPermission.findMany({
@@ -311,7 +322,11 @@ export async function updateUserPermissionsAction(
   );
 
   const permissionsToRevoke = existingGrants
-    .filter((grant) => !selectedCodes.has(grant.permission))
+    .filter(
+      (grant) =>
+        managedCodes.has(grant.permission) &&
+        !selectedCodes.has(grant.permission),
+    )
     .map((grant) => grant.permission);
 
   if (
@@ -352,7 +367,9 @@ export async function updateUserPermissionsAction(
         details: {
           targetName: target.name,
           targetUsername: target.username,
-          granted: permissionsToGrant,
+          granted: permissionsToGrant.map(
+            (permission) => permissionCodeMap[permission],
+          ),
           revoked: permissionsToRevoke,
         },
       },

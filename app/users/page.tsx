@@ -39,21 +39,23 @@ const successMessages: Record<string, string> = {
 
 const permissionLabels: Record<Permission, string> = {
   "dashboard:view": "View dashboard",
+
   "stock:view": "View stock",
   "stock:receive": "Receive stock",
   "stock:dispatch": "Dispatch stock",
   "stock:adjustment:request": "Request stock adjustments",
   "stock:adjustment:approve": "Approve or reject stock adjustments",
+
   "products:view": "View products",
   "products:manage": "Manage products",
   "categories:manage": "Manage categories",
+
+  "wine:manage": "Manage wine operations",
   "wine:price": "Manage wine prices",
-  "wine:view": "View wine",
-  "wine:load": "Load wine vehicles",
-  "wine:return": "Record wine returns",
-  "wine:close": "Close wine sales",
+
   "activities:view": "View activity logs",
   "reports:view": "View reports",
+
   "users:manage": "Manage user accounts",
   "seasonal-workers:manage": "Manage seasonal workers",
   "permissions:manage": "Manage permissions",
@@ -102,6 +104,8 @@ export default async function UsersPage({
       })
     : [];
 
+  // Map only permissions currently managed by the permission form.
+  // Unmapped database grants are preserved and displayed separately.
   const permissionByCode = new Map(
     Object.entries(permissionCodeMap).map(
       ([permission, code]) => [
@@ -112,11 +116,19 @@ export default async function UsersPage({
   );
 
   const permissionsByUser = new Map<string, Set<Permission>>();
+  const unmanagedPermissionsByUser = new Map<string, string[]>();
 
   for (const grant of grants) {
     const permission = permissionByCode.get(grant.permission);
 
-    if (!permission) continue;
+    if (!permission) {
+      const unmanaged =
+        unmanagedPermissionsByUser.get(grant.userId) ?? [];
+
+      unmanaged.push(String(grant.permission));
+      unmanagedPermissionsByUser.set(grant.userId, unmanaged);
+      continue;
+    }
 
     const current =
       permissionsByUser.get(grant.userId) ??
@@ -388,6 +400,9 @@ export default async function UsersPage({
                 permissionsByUser.get(user.id) ??
                 new Set<Permission>();
 
+              const unmanaged =
+                unmanagedPermissionsByUser.get(user.id) ?? [];
+
               return (
                 <div
                   key={user.id}
@@ -404,6 +419,23 @@ export default async function UsersPage({
                         : ""}
                     </p>
                   </div>
+
+                  {unmanaged.length > 0 && (
+                    <div className="mb-4 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                      <p className="font-medium">
+                        Additional permissions not managed by this form
+                      </p>
+                      <p className="mt-1">
+                        These existing permissions are preserved when you
+                        save this form:
+                      </p>
+                      <ul className="mt-2 list-inside list-disc">
+                        {unmanaged.map((permission) => (
+                          <li key={permission}>{permission}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
                   <form
                     action={updateUserPermissionsAction}

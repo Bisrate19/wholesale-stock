@@ -11,11 +11,8 @@ export type Permission =
   | "products:view"
   | "products:manage"
   | "categories:manage"
+  | "wine:manage"
   | "wine:price"
-  | "wine:view"
-  | "wine:load"
-  | "wine:return"
-  | "wine:close"
   | "activities:view"
   | "reports:view"
   | "users:manage"
@@ -35,11 +32,8 @@ export const permissionCodeMap: Record<Permission, PermissionCode> = {
   "products:manage": "PRODUCTS_MANAGE",
   "categories:manage": "CATEGORIES_MANAGE",
 
+  "wine:manage": "WINE_MANAGE",
   "wine:price": "WINE_PRICE",
-  "wine:view": "WINE_VIEW",
-  "wine:load": "WINE_LOAD",
-  "wine:return": "WINE_RETURN",
-  "wine:close": "WINE_CLOSE",
 
   "activities:view": "ACTIVITIES_VIEW",
   "reports:view": "REPORTS_VIEW",
@@ -49,7 +43,7 @@ export const permissionCodeMap: Record<Permission, PermissionCode> = {
   "permissions:manage": "PERMISSIONS_MANAGE",
 };
 
-// Only permission management itself is permanently OWNER-only.
+// Permission management itself is permanently OWNER-only.
 const protectedPermissions: Permission[] = ["permissions:manage"];
 
 export function isProtectedPermission(

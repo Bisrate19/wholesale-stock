@@ -1,0 +1,660 @@
+-- Tamrat Zemariam Wholesale Management System
+-- Wine Management v1 schema migration (PREPARED FOR REVIEW ONLY)
+-- Generated from the validated Prisma schema diff on 2026-12-26.
+-- This file has NOT been applied to the database.
+--
+-- Safety guard: VehicleLoadStandard was confirmed empty immediately before
+-- preparation. Lock the table and re-check before dropping its legacy
+-- quantity column. Abort if any row has appeared since that check.
+
+BEGIN;
+
+LOCK TABLE "VehicleLoadStandard" IN ACCESS EXCLUSIVE MODE;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM "VehicleLoadStandard") THEN
+        RAISE EXCEPTION
+            'Migration aborted: VehicleLoadStandard is no longer empty. Review and convert legacy quantity values before applying this migration.';
+    END IF;
+END;
+$$;
+
+-- CreateEnum
+CREATE TYPE "WineTripStatus" AS ENUM ('LOADED', 'OUT', 'RETURNED_COUNTED', 'AWAITING_OWNER_REVIEW', 'REVIEWED');
+
+-- CreateEnum
+CREATE TYPE "VehicleEmployeeRole" AS ENUM ('DRIVER', 'SALESPERSON');
+
+-- CreateEnum
+CREATE TYPE "WinePriceType" AS ENUM ('WINE', 'BOTTLE', 'CRATE');
+
+-- CreateEnum
+CREATE TYPE "WineDiscrepancyType" AS ENUM ('DAMAGED_BOTTLES', 'MISSING_BOTTLES', 'MISSING_CRATES', 'COUNTING_ERROR', 'OTHER');
+
+-- CreateEnum
+CREATE TYPE "WineDriverChargeType" AS ENUM ('CASH_SHORTAGE', 'DAMAGED_BOTTLES', 'MISSING_BOTTLES', 'MISSING_CRATES');
+
+-- CreateEnum
+CREATE TYPE "WineDriverAdjustmentType" AS ENUM ('DEDUCTION', 'SALARY_ADDITION');
+
+-- CreateEnum
+CREATE TYPE "WineReopenStatus" AS ENUM ('REQUESTED', 'APPROVED', 'REJECTED');
+
+-- AlterTable
+ALTER TABLE "Product" ADD COLUMN     "bottlePrice" DECIMAL(12,2),
+ADD COLUMN     "cratePrice" DECIMAL(12,2),
+ADD COLUMN     "wineSellingPrice" DECIMAL(12,2);
+
+-- AlterTable
+ALTER TABLE "StockMovement" ADD COLUMN     "wineTripId" TEXT,
+ADD COLUMN     "wineTripLoadId" TEXT;
+
+-- AlterTable
+ALTER TABLE "VehicleLoadStandard" DROP COLUMN "quantity",
+ADD COLUMN     "bottlesPerCrate" INTEGER NOT NULL,
+ADD COLUMN     "crates" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "looseBottles" INTEGER NOT NULL DEFAULT 0;
+
+-- CreateTable
+CREATE TABLE "VehicleEmployeeAssignment" (
+    "id" TEXT NOT NULL,
+    "vehicleId" TEXT NOT NULL,
+    "businessDate" DATE NOT NULL,
+    "driverUserId" TEXT NOT NULL,
+    "salespersonUserId" TEXT NOT NULL,
+    "assignedById" TEXT NOT NULL,
+    "assignedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "endedAt" TIMESTAMP(3),
+    "note" TEXT,
+    "changedById" TEXT,
+
+    CONSTRAINT "VehicleEmployeeAssignment_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "VehicleLoadStandardHistory" (
+    "id" TEXT NOT NULL,
+    "vehicleId" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "oldCrates" INTEGER,
+    "oldLooseBottles" INTEGER,
+    "oldBottlesPerCrate" INTEGER,
+    "newCrates" INTEGER NOT NULL,
+    "newLooseBottles" INTEGER NOT NULL,
+    "newBottlesPerCrate" INTEGER NOT NULL,
+    "changedById" TEXT NOT NULL,
+    "changedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "note" TEXT,
+
+    CONSTRAINT "VehicleLoadStandardHistory_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WinePriceHistory" (
+    "id" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "priceType" "WinePriceType" NOT NULL,
+    "oldPrice" DECIMAL(12,2),
+    "newPrice" DECIMAL(12,2) NOT NULL,
+    "changedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "changedById" TEXT NOT NULL,
+    "note" TEXT,
+
+    CONSTRAINT "WinePriceHistory_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineDailySession" (
+    "id" TEXT NOT NULL,
+    "vehicleId" TEXT NOT NULL,
+    "businessDate" DATE NOT NULL,
+    "assignmentId" TEXT,
+    "driverUserId" TEXT,
+    "salespersonUserId" TEXT,
+    "driverNameSnapshot" TEXT,
+    "salespersonNameSnapshot" TEXT,
+    "createdById" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "closedAt" TIMESTAMP(3),
+    "reopenedAt" TIMESTAMP(3),
+
+    CONSTRAINT "WineDailySession_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineDailyOpeningItem" (
+    "id" TEXT NOT NULL,
+    "dailySessionId" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "openingQuantity" INTEGER NOT NULL,
+    "bottlesPerCrate" INTEGER NOT NULL,
+    "winePriceSnapshot" DECIMAL(12,2) NOT NULL,
+    "bottlePriceSnapshot" DECIMAL(12,2) NOT NULL,
+    "cratePriceSnapshot" DECIMAL(12,2) NOT NULL,
+
+    CONSTRAINT "WineDailyOpeningItem_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineTrip" (
+    "id" TEXT NOT NULL,
+    "dailySessionId" TEXT NOT NULL,
+    "assignmentId" TEXT NOT NULL,
+    "tripNumber" INTEGER NOT NULL,
+    "status" "WineTripStatus" NOT NULL DEFAULT 'LOADED',
+    "createdById" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "departedAt" TIMESTAMP(3),
+    "returnedAt" TIMESTAMP(3),
+    "countRecordedAt" TIMESTAMP(3),
+    "countedById" TEXT,
+    "reviewedAt" TIMESTAMP(3),
+    "reviewedById" TEXT,
+    "reviewNote" TEXT,
+    "note" TEXT,
+
+    CONSTRAINT "WineTrip_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineTripItem" (
+    "id" TEXT NOT NULL,
+    "tripId" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "bottlesPerCrate" INTEGER NOT NULL,
+    "standardCratesSnapshot" INTEGER NOT NULL DEFAULT 0,
+    "standardLooseSnapshot" INTEGER NOT NULL DEFAULT 0,
+    "openingQuantity" INTEGER NOT NULL DEFAULT 0,
+    "loadedQuantity" INTEGER NOT NULL DEFAULT 0,
+    "fullBottlesReturned" INTEGER NOT NULL DEFAULT 0,
+    "emptyBottlesReturned" INTEGER NOT NULL DEFAULT 0,
+    "damagedBottles" INTEGER NOT NULL DEFAULT 0,
+    "missingBottles" INTEGER NOT NULL DEFAULT 0,
+    "cratesLoaded" INTEGER NOT NULL DEFAULT 0,
+    "cratesWithFullBottles" INTEGER NOT NULL DEFAULT 0,
+    "cratesWithEmptyBottles" INTEGER NOT NULL DEFAULT 0,
+    "emptyCratesReturned" INTEGER NOT NULL DEFAULT 0,
+    "missingCrates" INTEGER NOT NULL DEFAULT 0,
+    "winePriceSnapshot" DECIMAL(12,2) NOT NULL,
+    "bottlePriceSnapshot" DECIMAL(12,2) NOT NULL,
+    "cratePriceSnapshot" DECIMAL(12,2) NOT NULL,
+
+    CONSTRAINT "WineTripItem_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineTripLoad" (
+    "id" TEXT NOT NULL,
+    "referenceNo" TEXT NOT NULL,
+    "tripId" TEXT NOT NULL,
+    "createdById" TEXT NOT NULL,
+    "loadedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "note" TEXT,
+
+    CONSTRAINT "WineTripLoad_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineTripLoadItem" (
+    "id" TEXT NOT NULL,
+    "tripLoadId" TEXT NOT NULL,
+    "wineTripItemId" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "crates" INTEGER NOT NULL DEFAULT 0,
+    "looseBottles" INTEGER NOT NULL DEFAULT 0,
+    "quantity" INTEGER NOT NULL,
+    "bottlesPerCrate" INTEGER NOT NULL,
+
+    CONSTRAINT "WineTripLoadItem_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineTripStatusHistory" (
+    "id" TEXT NOT NULL,
+    "tripId" TEXT NOT NULL,
+    "fromStatus" "WineTripStatus",
+    "toStatus" "WineTripStatus" NOT NULL,
+    "changedById" TEXT NOT NULL,
+    "changedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "note" TEXT,
+
+    CONSTRAINT "WineTripStatusHistory_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineDailyClosing" (
+    "id" TEXT NOT NULL,
+    "dailySessionId" TEXT NOT NULL,
+    "closedById" TEXT NOT NULL,
+    "closedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "note" TEXT,
+
+    CONSTRAINT "WineDailyClosing_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineDailyClosingItem" (
+    "id" TEXT NOT NULL,
+    "closingId" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "bookQuantity" INTEGER NOT NULL,
+    "physicalClosingQuantity" INTEGER NOT NULL,
+    "bottlesPerCrate" INTEGER NOT NULL,
+
+    CONSTRAINT "WineDailyClosingItem_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineCashEntry" (
+    "id" TEXT NOT NULL,
+    "dailySessionId" TEXT NOT NULL,
+    "actualCashReceived" DECIMAL(12,2) NOT NULL,
+    "enteredById" TEXT NOT NULL,
+    "enteredAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "note" TEXT,
+
+    CONSTRAINT "WineCashEntry_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineDiscrepancy" (
+    "id" TEXT NOT NULL,
+    "dailySessionId" TEXT NOT NULL,
+    "tripId" TEXT,
+    "productId" TEXT NOT NULL,
+    "type" "WineDiscrepancyType" NOT NULL,
+    "quantity" INTEGER NOT NULL,
+    "reason" TEXT NOT NULL,
+    "status" "StockAdjustmentStatus" NOT NULL DEFAULT 'PENDING',
+    "createdById" TEXT NOT NULL,
+    "reviewedById" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "reviewedAt" TIMESTAMP(3),
+    "reviewNote" TEXT,
+    "stockAdjustmentId" TEXT,
+
+    CONSTRAINT "WineDiscrepancy_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineDriverCharge" (
+    "id" TEXT NOT NULL,
+    "driverUserId" TEXT NOT NULL,
+    "productId" TEXT,
+    "dailySessionId" TEXT NOT NULL,
+    "type" "WineDriverChargeType" NOT NULL,
+    "amount" DECIMAL(12,2) NOT NULL,
+    "quantity" INTEGER,
+    "reason" TEXT NOT NULL,
+    "sourceReference" TEXT,
+    "createdById" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "WineDriverCharge_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineDriverAdjustment" (
+    "id" TEXT NOT NULL,
+    "driverId" TEXT NOT NULL,
+    "type" "WineDriverAdjustmentType" NOT NULL,
+    "amount" DECIMAL(12,2) NOT NULL,
+    "reason" TEXT NOT NULL,
+    "createdById" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "WineDriverAdjustment_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineDriverAdjustmentAllocation" (
+    "id" TEXT NOT NULL,
+    "adjustmentId" TEXT NOT NULL,
+    "chargeId" TEXT NOT NULL,
+    "amount" DECIMAL(12,2) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "WineDriverAdjustmentAllocation_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WineDailyReopenRequest" (
+    "id" TEXT NOT NULL,
+    "dailySessionId" TEXT NOT NULL,
+    "requestedById" TEXT NOT NULL,
+    "reviewedById" TEXT,
+    "status" "WineReopenStatus" NOT NULL DEFAULT 'REQUESTED',
+    "reason" TEXT NOT NULL,
+    "reviewNote" TEXT,
+    "requestedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "reviewedAt" TIMESTAMP(3),
+
+    CONSTRAINT "WineDailyReopenRequest_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE INDEX "VehicleEmployeeAssignment_vehicleId_businessDate_endedAt_idx" ON "VehicleEmployeeAssignment"("vehicleId", "businessDate", "endedAt");
+
+-- CreateIndex
+CREATE INDEX "VehicleEmployeeAssignment_driverUserId_businessDate_idx" ON "VehicleEmployeeAssignment"("driverUserId", "businessDate");
+
+-- CreateIndex
+CREATE INDEX "VehicleEmployeeAssignment_salespersonUserId_businessDate_idx" ON "VehicleEmployeeAssignment"("salespersonUserId", "businessDate");
+
+-- CreateIndex
+CREATE INDEX "VehicleEmployeeAssignment_assignedById_idx" ON "VehicleEmployeeAssignment"("assignedById");
+
+-- CreateIndex
+CREATE INDEX "VehicleLoadStandardHistory_vehicleId_productId_changedAt_idx" ON "VehicleLoadStandardHistory"("vehicleId", "productId", "changedAt");
+
+-- CreateIndex
+CREATE INDEX "VehicleLoadStandardHistory_changedById_idx" ON "VehicleLoadStandardHistory"("changedById");
+
+-- CreateIndex
+CREATE INDEX "WinePriceHistory_productId_priceType_changedAt_idx" ON "WinePriceHistory"("productId", "priceType", "changedAt");
+
+-- CreateIndex
+CREATE INDEX "WinePriceHistory_changedById_idx" ON "WinePriceHistory"("changedById");
+
+-- CreateIndex
+CREATE INDEX "WineDailySession_businessDate_idx" ON "WineDailySession"("businessDate");
+
+-- CreateIndex
+CREATE INDEX "WineDailySession_createdById_idx" ON "WineDailySession"("createdById");
+
+-- CreateIndex
+CREATE INDEX "WineDailySession_driverUserId_idx" ON "WineDailySession"("driverUserId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "WineDailySession_vehicleId_businessDate_key" ON "WineDailySession"("vehicleId", "businessDate");
+
+-- CreateIndex
+CREATE INDEX "WineDailyOpeningItem_productId_idx" ON "WineDailyOpeningItem"("productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "WineDailyOpeningItem_dailySessionId_productId_key" ON "WineDailyOpeningItem"("dailySessionId", "productId");
+
+-- CreateIndex
+CREATE INDEX "WineTrip_status_createdAt_idx" ON "WineTrip"("status", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "WineTrip_countedById_idx" ON "WineTrip"("countedById");
+
+-- CreateIndex
+CREATE INDEX "WineTrip_reviewedById_idx" ON "WineTrip"("reviewedById");
+
+-- CreateIndex
+CREATE INDEX "WineTrip_assignmentId_idx" ON "WineTrip"("assignmentId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "WineTrip_dailySessionId_tripNumber_key" ON "WineTrip"("dailySessionId", "tripNumber");
+
+-- CreateIndex
+CREATE INDEX "WineTripItem_productId_idx" ON "WineTripItem"("productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "WineTripItem_tripId_productId_key" ON "WineTripItem"("tripId", "productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "WineTripLoad_referenceNo_key" ON "WineTripLoad"("referenceNo");
+
+-- CreateIndex
+CREATE INDEX "WineTripLoad_tripId_loadedAt_idx" ON "WineTripLoad"("tripId", "loadedAt");
+
+-- CreateIndex
+CREATE INDEX "WineTripLoad_createdById_idx" ON "WineTripLoad"("createdById");
+
+-- CreateIndex
+CREATE INDEX "WineTripLoadItem_wineTripItemId_idx" ON "WineTripLoadItem"("wineTripItemId");
+
+-- CreateIndex
+CREATE INDEX "WineTripLoadItem_productId_idx" ON "WineTripLoadItem"("productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "WineTripLoadItem_tripLoadId_productId_key" ON "WineTripLoadItem"("tripLoadId", "productId");
+
+-- CreateIndex
+CREATE INDEX "WineTripStatusHistory_tripId_changedAt_idx" ON "WineTripStatusHistory"("tripId", "changedAt");
+
+-- CreateIndex
+CREATE INDEX "WineTripStatusHistory_changedById_idx" ON "WineTripStatusHistory"("changedById");
+
+-- CreateIndex
+CREATE INDEX "WineDailyClosing_dailySessionId_closedAt_idx" ON "WineDailyClosing"("dailySessionId", "closedAt");
+
+-- CreateIndex
+CREATE INDEX "WineDailyClosing_closedById_closedAt_idx" ON "WineDailyClosing"("closedById", "closedAt");
+
+-- CreateIndex
+CREATE INDEX "WineDailyClosingItem_productId_idx" ON "WineDailyClosingItem"("productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "WineDailyClosingItem_closingId_productId_key" ON "WineDailyClosingItem"("closingId", "productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "WineCashEntry_dailySessionId_key" ON "WineCashEntry"("dailySessionId");
+
+-- CreateIndex
+CREATE INDEX "WineCashEntry_enteredById_enteredAt_idx" ON "WineCashEntry"("enteredById", "enteredAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "WineDiscrepancy_stockAdjustmentId_key" ON "WineDiscrepancy"("stockAdjustmentId");
+
+-- CreateIndex
+CREATE INDEX "WineDiscrepancy_dailySessionId_status_idx" ON "WineDiscrepancy"("dailySessionId", "status");
+
+-- CreateIndex
+CREATE INDEX "WineDiscrepancy_productId_idx" ON "WineDiscrepancy"("productId");
+
+-- CreateIndex
+CREATE INDEX "WineDiscrepancy_createdById_idx" ON "WineDiscrepancy"("createdById");
+
+-- CreateIndex
+CREATE INDEX "WineDiscrepancy_tripId_idx" ON "WineDiscrepancy"("tripId");
+
+-- CreateIndex
+CREATE INDEX "WineDriverCharge_driverUserId_createdAt_idx" ON "WineDriverCharge"("driverUserId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "WineDriverCharge_dailySessionId_idx" ON "WineDriverCharge"("dailySessionId");
+
+-- CreateIndex
+CREATE INDEX "WineDriverCharge_type_idx" ON "WineDriverCharge"("type");
+
+-- CreateIndex
+CREATE INDEX "WineDriverAdjustment_driverId_createdAt_idx" ON "WineDriverAdjustment"("driverId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "WineDriverAdjustmentAllocation_chargeId_idx" ON "WineDriverAdjustmentAllocation"("chargeId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "WineDriverAdjustmentAllocation_adjustmentId_chargeId_key" ON "WineDriverAdjustmentAllocation"("adjustmentId", "chargeId");
+
+-- CreateIndex
+CREATE INDEX "WineDailyReopenRequest_dailySessionId_status_idx" ON "WineDailyReopenRequest"("dailySessionId", "status");
+
+-- CreateIndex
+CREATE INDEX "WineDailyReopenRequest_requestedById_requestedAt_idx" ON "WineDailyReopenRequest"("requestedById", "requestedAt");
+
+-- CreateIndex
+CREATE INDEX "StockMovement_wineTripId_idx" ON "StockMovement"("wineTripId");
+
+-- CreateIndex
+CREATE INDEX "StockMovement_wineTripLoadId_idx" ON "StockMovement"("wineTripLoadId");
+
+-- AddForeignKey
+ALTER TABLE "StockMovement" ADD CONSTRAINT "StockMovement_wineTripId_fkey" FOREIGN KEY ("wineTripId") REFERENCES "WineTrip"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "StockMovement" ADD CONSTRAINT "StockMovement_wineTripLoadId_fkey" FOREIGN KEY ("wineTripLoadId") REFERENCES "WineTripLoad"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_driverUserId_fkey" FOREIGN KEY ("driverUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_salespersonUserId_fkey" FOREIGN KEY ("salespersonUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_assignedById_fkey" FOREIGN KEY ("assignedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_changedById_fkey" FOREIGN KEY ("changedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "VehicleLoadStandardHistory" ADD CONSTRAINT "VehicleLoadStandardHistory_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "VehicleLoadStandardHistory" ADD CONSTRAINT "VehicleLoadStandardHistory_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "VehicleLoadStandardHistory" ADD CONSTRAINT "VehicleLoadStandardHistory_changedById_fkey" FOREIGN KEY ("changedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WinePriceHistory" ADD CONSTRAINT "WinePriceHistory_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WinePriceHistory" ADD CONSTRAINT "WinePriceHistory_changedById_fkey" FOREIGN KEY ("changedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_assignmentId_fkey" FOREIGN KEY ("assignmentId") REFERENCES "VehicleEmployeeAssignment"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_driverUserId_fkey" FOREIGN KEY ("driverUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_salespersonUserId_fkey" FOREIGN KEY ("salespersonUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDailyOpeningItem" ADD CONSTRAINT "WineDailyOpeningItem_dailySessionId_fkey" FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDailyOpeningItem" ADD CONSTRAINT "WineDailyOpeningItem_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_dailySessionId_fkey" FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_assignmentId_fkey" FOREIGN KEY ("assignmentId") REFERENCES "VehicleEmployeeAssignment"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_countedById_fkey" FOREIGN KEY ("countedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_reviewedById_fkey" FOREIGN KEY ("reviewedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineTripItem" ADD CONSTRAINT "WineTripItem_tripId_fkey" FOREIGN KEY ("tripId") REFERENCES "WineTrip"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineTripItem" ADD CONSTRAINT "WineTripItem_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineTripLoad" ADD CONSTRAINT "WineTripLoad_tripId_fkey" FOREIGN KEY ("tripId") REFERENCES "WineTrip"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineTripLoad" ADD CONSTRAINT "WineTripLoad_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineTripLoadItem" ADD CONSTRAINT "WineTripLoadItem_tripLoadId_fkey" FOREIGN KEY ("tripLoadId") REFERENCES "WineTripLoad"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineTripLoadItem" ADD CONSTRAINT "WineTripLoadItem_wineTripItemId_fkey" FOREIGN KEY ("wineTripItemId") REFERENCES "WineTripItem"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineTripLoadItem" ADD CONSTRAINT "WineTripLoadItem_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineTripStatusHistory" ADD CONSTRAINT "WineTripStatusHistory_tripId_fkey" FOREIGN KEY ("tripId") REFERENCES "WineTrip"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineTripStatusHistory" ADD CONSTRAINT "WineTripStatusHistory_changedById_fkey" FOREIGN KEY ("changedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDailyClosing" ADD CONSTRAINT "WineDailyClosing_dailySessionId_fkey" FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDailyClosing" ADD CONSTRAINT "WineDailyClosing_closedById_fkey" FOREIGN KEY ("closedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDailyClosingItem" ADD CONSTRAINT "WineDailyClosingItem_closingId_fkey" FOREIGN KEY ("closingId") REFERENCES "WineDailyClosing"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDailyClosingItem" ADD CONSTRAINT "WineDailyClosingItem_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineCashEntry" ADD CONSTRAINT "WineCashEntry_dailySessionId_fkey" FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineCashEntry" ADD CONSTRAINT "WineCashEntry_enteredById_fkey" FOREIGN KEY ("enteredById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_dailySessionId_fkey" FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_tripId_fkey" FOREIGN KEY ("tripId") REFERENCES "WineTrip"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_reviewedById_fkey" FOREIGN KEY ("reviewedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_stockAdjustmentId_fkey" FOREIGN KEY ("stockAdjustmentId") REFERENCES "StockAdjustment"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_driverUserId_fkey" FOREIGN KEY ("driverUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_dailySessionId_fkey" FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDriverAdjustment" ADD CONSTRAINT "WineDriverAdjustment_driverId_fkey" FOREIGN KEY ("driverId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDriverAdjustment" ADD CONSTRAINT "WineDriverAdjustment_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDriverAdjustmentAllocation" ADD CONSTRAINT "WineDriverAdjustmentAllocation_adjustmentId_fkey" FOREIGN KEY ("adjustmentId") REFERENCES "WineDriverAdjustment"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDriverAdjustmentAllocation" ADD CONSTRAINT "WineDriverAdjustmentAllocation_chargeId_fkey" FOREIGN KEY ("chargeId") REFERENCES "WineDriverCharge"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDailyReopenRequest" ADD CONSTRAINT "WineDailyReopenRequest_dailySessionId_fkey" FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDailyReopenRequest" ADD CONSTRAINT "WineDailyReopenRequest_requestedById_fkey" FOREIGN KEY ("requestedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "WineDailyReopenRequest" ADD CONSTRAINT "WineDailyReopenRequest_reviewedById_fkey" FOREIGN KEY ("reviewedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- Enforce at most one active employee assignment for a vehicle on a business date.
+-- Historical ended assignments remain allowed.
+CREATE UNIQUE INDEX "VehicleEmployeeAssignment_one_active_per_vehicle_day"
+ON "VehicleEmployeeAssignment" ("vehicleId", "businessDate")
+WHERE "endedAt" IS NULL;
+
+COMMIT;
