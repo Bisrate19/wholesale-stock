@@ -44,7 +44,10 @@ export const permissionCodeMap: Record<Permission, PermissionCode> = {
 };
 
 // Permission management itself is permanently OWNER-only.
-const protectedPermissions: Permission[] = ["permissions:manage"];
+const protectedPermissions: Permission[] = [
+  "permissions:manage",
+  "wine:price",
+];
 
 export function isProtectedPermission(
   permission: Permission,
