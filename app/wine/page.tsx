@@ -56,11 +56,9 @@ export default async function WineDashboardPage() {
 
         <section className="mb-8 rounded-2xl bg-gray-900 p-7 text-white shadow-sm">
           <p className="text-sm text-gray-300">Welcome back</p>
-
           <h2 className="mt-2 text-2xl font-semibold">
             {user.name}
           </h2>
-
           <p className="mt-2 text-sm text-gray-300">
             Wine operations workspace
           </p>
@@ -71,7 +69,6 @@ export default async function WineDashboardPage() {
             <h2 className="text-xl font-semibold text-gray-900">
               Management Modules
             </h2>
-
             <p className="mt-1 text-sm text-gray-500">
               Select an available module to continue.
             </p>
@@ -80,21 +77,38 @@ export default async function WineDashboardPage() {
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {canManageWine && (
               <Link
+                href="/wine/vehicles"
+                className={cardClass}
+              >
+                <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-rose-50 text-rose-700">
+                  <span className="text-xl">V</span>
+                </div>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Vehicle Management
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-gray-500">
+                  Register vehicles, update their details and manage operational status.
+                </p>
+                <p className="mt-4 text-sm font-medium text-blue-700">
+                  Open Vehicles →
+                </p>
+              </Link>
+            )}
+
+            {canManageWine && (
+              <Link
                 href="/wine/assignments"
                 className={cardClass}
               >
                 <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
                   <span className="text-xl">A</span>
                 </div>
-
                 <h3 className="text-lg font-semibold text-gray-900">
                   Vehicle Assignments
                 </h3>
-
                 <p className="mt-2 text-sm leading-6 text-gray-500">
                   Assign drivers and salespeople to vehicles for each business day.
                 </p>
-
                 <p className="mt-4 text-sm font-medium text-blue-700">
                   Open Assignments →
                 </p>
@@ -109,15 +123,12 @@ export default async function WineDashboardPage() {
                 <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-purple-50 text-purple-700">
                   <span className="text-xl">P</span>
                 </div>
-
                 <h3 className="text-lg font-semibold text-gray-900">
                   Wine Prices
                 </h3>
-
                 <p className="mt-2 text-sm leading-6 text-gray-500">
                   Manage wine, bottle and crate selling prices and their history.
                 </p>
-
                 <p className="mt-4 text-sm font-medium text-blue-700">
                   Open Price Management →
                 </p>
