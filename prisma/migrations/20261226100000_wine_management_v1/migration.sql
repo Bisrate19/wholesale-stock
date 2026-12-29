@@ -1,3 +1,4 @@
+
 BEGIN;
 
 -- CreateEnum
@@ -22,13 +23,13 @@ CREATE TYPE "WineDriverAdjustmentType" AS ENUM ('DEDUCTION', 'SALARY_ADDITION');
 CREATE TYPE "WineReopenStatus" AS ENUM ('REQUESTED', 'APPROVED', 'REJECTED');
 
 -- AlterTable
-ALTER TABLE "Product" ADD COLUMN     "bottlePrice" DECIMAL(12,2),
-ADD COLUMN     "cratePrice" DECIMAL(12,2),
-ADD COLUMN     "wineSellingPrice" DECIMAL(12,2);
+ALTER TABLE "Product" ADD COLUMN "bottlePrice" DECIMAL(12,2),
+ADD COLUMN "cratePrice" DECIMAL(12,2),
+ADD COLUMN "wineSellingPrice" DECIMAL(12,2);
 
 -- AlterTable
-ALTER TABLE "StockMovement" ADD COLUMN     "wineTripId" TEXT,
-ADD COLUMN     "wineTripLoadId" TEXT;
+ALTER TABLE "StockMovement" ADD COLUMN "wineTripId" TEXT,
+ADD COLUMN "wineTripLoadId" TEXT;
 
 -- AlterTable
 -- Defensive guard: do not discard existing vehicle load standards.
@@ -39,10 +40,11 @@ BEGIN
       'Migration stopped: VehicleLoadStandard contains rows. Convert them before dropping quantity.';
   END IF;
 END $$;
+
 ALTER TABLE "VehicleLoadStandard" DROP COLUMN "quantity",
-ADD COLUMN     "bottlesPerCrate" INTEGER NOT NULL,
-ADD COLUMN     "crates" INTEGER NOT NULL DEFAULT 0,
-ADD COLUMN     "looseBottles" INTEGER NOT NULL DEFAULT 0;
+ADD COLUMN "bottlesPerCrate" INTEGER NOT NULL,
+ADD COLUMN "crates" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN "looseBottles" INTEGER NOT NULL DEFAULT 0;
 
 -- CreateTable
 CREATE TABLE "VehicleEmployeeAssignment" (
@@ -483,181 +485,299 @@ CREATE INDEX "StockMovement_wineTripId_idx" ON "StockMovement"("wineTripId");
 CREATE INDEX "StockMovement_wineTripLoadId_idx" ON "StockMovement"("wineTripLoadId");
 
 -- AddForeignKey
-ALTER TABLE "StockMovement" ADD CONSTRAINT "StockMovement_wineTripId_fkey" FOREIGN KEY ("wineTripId") REFERENCES "WineTrip"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "StockMovement" ADD CONSTRAINT "StockMovement_wineTripId_fkey"
+FOREIGN KEY ("wineTripId") REFERENCES "WineTrip"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "StockMovement" ADD CONSTRAINT "StockMovement_wineTripLoadId_fkey" FOREIGN KEY ("wineTripLoadId") REFERENCES "WineTripLoad"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "StockMovement" ADD CONSTRAINT "StockMovement_wineTripLoadId_fkey"
+FOREIGN KEY ("wineTripLoadId") REFERENCES "WineTripLoad"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_vehicleId_fkey"
+FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_driverUserId_fkey" FOREIGN KEY ("driverUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_driverUserId_fkey"
+FOREIGN KEY ("driverUserId") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_salespersonUserId_fkey" FOREIGN KEY ("salespersonUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_salespersonUserId_fkey"
+FOREIGN KEY ("salespersonUserId") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_assignedById_fkey" FOREIGN KEY ("assignedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_assignedById_fkey"
+FOREIGN KEY ("assignedById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_changedById_fkey" FOREIGN KEY ("changedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "VehicleEmployeeAssignment" ADD CONSTRAINT "VehicleEmployeeAssignment_changedById_fkey"
+FOREIGN KEY ("changedById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "VehicleLoadStandardHistory" ADD CONSTRAINT "VehicleLoadStandardHistory_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "VehicleLoadStandardHistory" ADD CONSTRAINT "VehicleLoadStandardHistory_vehicleId_fkey"
+FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "VehicleLoadStandardHistory" ADD CONSTRAINT "VehicleLoadStandardHistory_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "VehicleLoadStandardHistory" ADD CONSTRAINT "VehicleLoadStandardHistory_productId_fkey"
+FOREIGN KEY ("productId") REFERENCES "Product"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "VehicleLoadStandardHistory" ADD CONSTRAINT "VehicleLoadStandardHistory_changedById_fkey" FOREIGN KEY ("changedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "VehicleLoadStandardHistory" ADD CONSTRAINT "VehicleLoadStandardHistory_changedById_fkey"
+FOREIGN KEY ("changedById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WinePriceHistory" ADD CONSTRAINT "WinePriceHistory_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WinePriceHistory" ADD CONSTRAINT "WinePriceHistory_productId_fkey"
+FOREIGN KEY ("productId") REFERENCES "Product"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WinePriceHistory" ADD CONSTRAINT "WinePriceHistory_changedById_fkey" FOREIGN KEY ("changedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WinePriceHistory" ADD CONSTRAINT "WinePriceHistory_changedById_fkey"
+FOREIGN KEY ("changedById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_vehicleId_fkey"
+FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_assignmentId_fkey" FOREIGN KEY ("assignmentId") REFERENCES "VehicleEmployeeAssignment"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_assignmentId_fkey"
+FOREIGN KEY ("assignmentId") REFERENCES "VehicleEmployeeAssignment"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_driverUserId_fkey" FOREIGN KEY ("driverUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_driverUserId_fkey"
+FOREIGN KEY ("driverUserId") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_salespersonUserId_fkey" FOREIGN KEY ("salespersonUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_salespersonUserId_fkey"
+FOREIGN KEY ("salespersonUserId") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDailySession" ADD CONSTRAINT "WineDailySession_createdById_fkey"
+FOREIGN KEY ("createdById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDailyOpeningItem" ADD CONSTRAINT "WineDailyOpeningItem_dailySessionId_fkey" FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDailyOpeningItem" ADD CONSTRAINT "WineDailyOpeningItem_dailySessionId_fkey"
+FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDailyOpeningItem" ADD CONSTRAINT "WineDailyOpeningItem_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDailyOpeningItem" ADD CONSTRAINT "WineDailyOpeningItem_productId_fkey"
+FOREIGN KEY ("productId") REFERENCES "Product"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_dailySessionId_fkey" FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_dailySessionId_fkey"
+FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_assignmentId_fkey" FOREIGN KEY ("assignmentId") REFERENCES "VehicleEmployeeAssignment"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_assignmentId_fkey"
+FOREIGN KEY ("assignmentId") REFERENCES "VehicleEmployeeAssignment"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_createdById_fkey"
+FOREIGN KEY ("createdById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_countedById_fkey" FOREIGN KEY ("countedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_countedById_fkey"
+FOREIGN KEY ("countedById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_reviewedById_fkey" FOREIGN KEY ("reviewedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineTrip" ADD CONSTRAINT "WineTrip_reviewedById_fkey"
+FOREIGN KEY ("reviewedById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineTripItem" ADD CONSTRAINT "WineTripItem_tripId_fkey" FOREIGN KEY ("tripId") REFERENCES "WineTrip"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineTripItem" ADD CONSTRAINT "WineTripItem_tripId_fkey"
+FOREIGN KEY ("tripId") REFERENCES "WineTrip"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineTripItem" ADD CONSTRAINT "WineTripItem_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineTripItem" ADD CONSTRAINT "WineTripItem_productId_fkey"
+FOREIGN KEY ("productId") REFERENCES "Product"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineTripLoad" ADD CONSTRAINT "WineTripLoad_tripId_fkey" FOREIGN KEY ("tripId") REFERENCES "WineTrip"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineTripLoad" ADD CONSTRAINT "WineTripLoad_tripId_fkey"
+FOREIGN KEY ("tripId") REFERENCES "WineTrip"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineTripLoad" ADD CONSTRAINT "WineTripLoad_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineTripLoad" ADD CONSTRAINT "WineTripLoad_createdById_fkey"
+FOREIGN KEY ("createdById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineTripLoadItem" ADD CONSTRAINT "WineTripLoadItem_tripLoadId_fkey" FOREIGN KEY ("tripLoadId") REFERENCES "WineTripLoad"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineTripLoadItem" ADD CONSTRAINT "WineTripLoadItem_tripLoadId_fkey"
+FOREIGN KEY ("tripLoadId") REFERENCES "WineTripLoad"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineTripLoadItem" ADD CONSTRAINT "WineTripLoadItem_wineTripItemId_fkey" FOREIGN KEY ("wineTripItemId") REFERENCES "WineTripItem"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineTripLoadItem" ADD CONSTRAINT "WineTripLoadItem_wineTripItemId_fkey"
+FOREIGN KEY ("wineTripItemId") REFERENCES "WineTripItem"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineTripLoadItem" ADD CONSTRAINT "WineTripLoadItem_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineTripLoadItem" ADD CONSTRAINT "WineTripLoadItem_productId_fkey"
+FOREIGN KEY ("productId") REFERENCES "Product"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineTripStatusHistory" ADD CONSTRAINT "WineTripStatusHistory_tripId_fkey" FOREIGN KEY ("tripId") REFERENCES "WineTrip"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineTripStatusHistory" ADD CONSTRAINT "WineTripStatusHistory_tripId_fkey"
+FOREIGN KEY ("tripId") REFERENCES "WineTrip"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineTripStatusHistory" ADD CONSTRAINT "WineTripStatusHistory_changedById_fkey" FOREIGN KEY ("changedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineTripStatusHistory" ADD CONSTRAINT "WineTripStatusHistory_changedById_fkey"
+FOREIGN KEY ("changedById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDailyClosing" ADD CONSTRAINT "WineDailyClosing_dailySessionId_fkey" FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDailyClosing" ADD CONSTRAINT "WineDailyClosing_dailySessionId_fkey"
+FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDailyClosing" ADD CONSTRAINT "WineDailyClosing_closedById_fkey" FOREIGN KEY ("closedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDailyClosing" ADD CONSTRAINT "WineDailyClosing_closedById_fkey"
+FOREIGN KEY ("closedById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDailyClosingItem" ADD CONSTRAINT "WineDailyClosingItem_closingId_fkey" FOREIGN KEY ("closingId") REFERENCES "WineDailyClosing"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDailyClosingItem" ADD CONSTRAINT "WineDailyClosingItem_closingId_fkey"
+FOREIGN KEY ("closingId") REFERENCES "WineDailyClosing"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDailyClosingItem" ADD CONSTRAINT "WineDailyClosingItem_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDailyClosingItem" ADD CONSTRAINT "WineDailyClosingItem_productId_fkey"
+FOREIGN KEY ("productId") REFERENCES "Product"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineCashEntry" ADD CONSTRAINT "WineCashEntry_dailySessionId_fkey" FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineCashEntry" ADD CONSTRAINT "WineCashEntry_dailySessionId_fkey"
+FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineCashEntry" ADD CONSTRAINT "WineCashEntry_enteredById_fkey" FOREIGN KEY ("enteredById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineCashEntry" ADD CONSTRAINT "WineCashEntry_enteredById_fkey"
+FOREIGN KEY ("enteredById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_dailySessionId_fkey" FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_dailySessionId_fkey"
+FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_tripId_fkey" FOREIGN KEY ("tripId") REFERENCES "WineTrip"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_tripId_fkey"
+FOREIGN KEY ("tripId") REFERENCES "WineTrip"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_productId_fkey"
+FOREIGN KEY ("productId") REFERENCES "Product"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_createdById_fkey"
+FOREIGN KEY ("createdById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_reviewedById_fkey" FOREIGN KEY ("reviewedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_reviewedById_fkey"
+FOREIGN KEY ("reviewedById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_stockAdjustmentId_fkey" FOREIGN KEY ("stockAdjustmentId") REFERENCES "StockAdjustment"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDiscrepancy" ADD CONSTRAINT "WineDiscrepancy_stockAdjustmentId_fkey"
+FOREIGN KEY ("stockAdjustmentId") REFERENCES "StockAdjustment"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_driverUserId_fkey" FOREIGN KEY ("driverUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_driverUserId_fkey"
+FOREIGN KEY ("driverUserId") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_productId_fkey"
+FOREIGN KEY ("productId") REFERENCES "Product"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_dailySessionId_fkey" FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_dailySessionId_fkey"
+FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_createdById_fkey"
+FOREIGN KEY ("createdById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_cashEntryId_fkey" FOREIGN KEY ("cashEntryId") REFERENCES "WineCashEntry"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_cashEntryId_fkey"
+FOREIGN KEY ("cashEntryId") REFERENCES "WineCashEntry"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_discrepancyId_fkey" FOREIGN KEY ("discrepancyId") REFERENCES "WineDiscrepancy"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDriverCharge" ADD CONSTRAINT "WineDriverCharge_discrepancyId_fkey"
+FOREIGN KEY ("discrepancyId") REFERENCES "WineDiscrepancy"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDriverAdjustment" ADD CONSTRAINT "WineDriverAdjustment_driverId_fkey" FOREIGN KEY ("driverId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDriverAdjustment" ADD CONSTRAINT "WineDriverAdjustment_driverId_fkey"
+FOREIGN KEY ("driverId") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDriverAdjustment" ADD CONSTRAINT "WineDriverAdjustment_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDriverAdjustment" ADD CONSTRAINT "WineDriverAdjustment_createdById_fkey"
+FOREIGN KEY ("createdById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDriverAdjustment" ADD CONSTRAINT "WineDriverAdjustment_cashEntryId_fkey" FOREIGN KEY ("cashEntryId") REFERENCES "WineCashEntry"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDriverAdjustment" ADD CONSTRAINT "WineDriverAdjustment_cashEntryId_fkey"
+FOREIGN KEY ("cashEntryId") REFERENCES "WineCashEntry"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDriverAdjustmentAllocation" ADD CONSTRAINT "WineDriverAdjustmentAllocation_adjustmentId_fkey" FOREIGN KEY ("adjustmentId") REFERENCES "WineDriverAdjustment"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDriverAdjustmentAllocation" ADD CONSTRAINT "WineDriverAdjustmentAllocation_adjustmentId_fkey"
+FOREIGN KEY ("adjustmentId") REFERENCES "WineDriverAdjustment"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDriverAdjustmentAllocation" ADD CONSTRAINT "WineDriverAdjustmentAllocation_chargeId_fkey" FOREIGN KEY ("chargeId") REFERENCES "WineDriverCharge"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDriverAdjustmentAllocation" ADD CONSTRAINT "WineDriverAdjustmentAllocation_chargeId_fkey"
+FOREIGN KEY ("chargeId") REFERENCES "WineDriverCharge"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDailyReopenRequest" ADD CONSTRAINT "WineDailyReopenRequest_dailySessionId_fkey" FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDailyReopenRequest" ADD CONSTRAINT "WineDailyReopenRequest_dailySessionId_fkey"
+FOREIGN KEY ("dailySessionId") REFERENCES "WineDailySession"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDailyReopenRequest" ADD CONSTRAINT "WineDailyReopenRequest_requestedById_fkey" FOREIGN KEY ("requestedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDailyReopenRequest" ADD CONSTRAINT "WineDailyReopenRequest_requestedById_fkey"
+FOREIGN KEY ("requestedById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "WineDailyReopenRequest" ADD CONSTRAINT "WineDailyReopenRequest_reviewedById_fkey" FOREIGN KEY ("reviewedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "WineDailyReopenRequest" ADD CONSTRAINT "WineDailyReopenRequest_reviewedById_fkey"
+FOREIGN KEY ("reviewedById") REFERENCES "User"("id")
+ON DELETE RESTRICT ON UPDATE CASCADE;
 
 
 -- ============================================================
@@ -681,13 +801,13 @@ ALTER TABLE "WineCashEntry"
 ADD CONSTRAINT "WineCashEntry_actualCashReceived_nonnegative_check"
 CHECK ("actualCashReceived" >= 0);
 
--- Wine product prices cannot be negative.
+-- Wine product prices must be positive when set.
 ALTER TABLE "Product"
-ADD CONSTRAINT "Product_wine_prices_nonnegative_check"
+ADD CONSTRAINT "Product_wine_prices_positive_check"
 CHECK (
-  ("wineSellingPrice" IS NULL OR "wineSellingPrice" >= 0)
-  AND ("bottlePrice" IS NULL OR "bottlePrice" >= 0)
-  AND ("cratePrice" IS NULL OR "cratePrice" >= 0)
+  ("wineSellingPrice" IS NULL OR "wineSellingPrice" > 0)
+  AND ("bottlePrice" IS NULL OR "bottlePrice" > 0)
+  AND ("cratePrice" IS NULL OR "cratePrice" > 0)
 );
 
 -- Vehicle standard quantities and product conversion.
@@ -716,7 +836,7 @@ ALTER TABLE "WinePriceHistory"
 ADD CONSTRAINT "WinePriceHistory_prices_valid_check"
 CHECK (
   "newPrice" > 0
-  AND ("oldPrice" IS NULL OR "oldPrice" >= 0)
+  AND ("oldPrice" IS NULL OR "oldPrice" > 0)
 );
 
 -- Daily opening snapshots.
@@ -725,9 +845,9 @@ ADD CONSTRAINT "WineDailyOpeningItem_values_valid_check"
 CHECK (
   "openingQuantity" >= 0
   AND "bottlesPerCrate" > 0
-  AND "winePriceSnapshot" >= 0
-  AND "bottlePriceSnapshot" >= 0
-  AND "cratePriceSnapshot" >= 0
+  AND "winePriceSnapshot" > 0
+  AND "bottlePriceSnapshot" > 0
+  AND "cratePriceSnapshot" > 0
 );
 
 -- Trip quantities and historical prices.
@@ -748,9 +868,9 @@ CHECK (
   AND "cratesWithEmptyBottles" >= 0
   AND "emptyCratesReturned" >= 0
   AND "missingCrates" >= 0
-  AND "winePriceSnapshot" >= 0
-  AND "bottlePriceSnapshot" >= 0
-  AND "cratePriceSnapshot" >= 0
+  AND "winePriceSnapshot" > 0
+  AND "bottlePriceSnapshot" > 0
+  AND "cratePriceSnapshot" > 0
 );
 
 -- Each load quantity must match its crate and loose-bottle values.
@@ -830,7 +950,181 @@ ALTER TABLE "WineDriverAdjustmentAllocation"
 ADD CONSTRAINT "WineDriverAdjustmentAllocation_amount_positive_check"
 CHECK ("amount" > 0);
 
+-- ============================================================
+-- TRIP / LOAD RELATIONSHIP INTEGRITY
+-- ============================================================
+
+-- A load item must reference a trip load and a trip item belonging
+-- to the same trip. Its product must match the trip item's product.
+--
+-- FOR SHARE locks prevent concurrent changes to the parent rows
+-- while this relationship is being validated.
+CREATE FUNCTION "validate_wine_trip_load_item_relationship"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  parent_trip_id TEXT;
+  item_trip_id TEXT;
+  item_product_id TEXT;
+BEGIN
+  SELECT "tripId"
+  INTO parent_trip_id
+  FROM "WineTripLoad"
+  WHERE "id" = NEW."tripLoadId"
+  FOR SHARE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Referenced wine trip load does not exist.';
+  END IF;
+
+  SELECT "tripId", "productId"
+  INTO item_trip_id, item_product_id
+  FROM "WineTripItem"
+  WHERE "id" = NEW."wineTripItemId"
+  FOR SHARE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Referenced wine trip item does not exist.';
+  END IF;
+
+  IF parent_trip_id IS DISTINCT FROM item_trip_id THEN
+    RAISE EXCEPTION
+      'Wine trip load item and referenced trip item must belong to the same trip.';
+  END IF;
+
+  IF item_product_id IS DISTINCT FROM NEW."productId" THEN
+    RAISE EXCEPTION
+      'Wine trip load item product must match its referenced trip item product.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER "WineTripLoadItem_validate_relationship_trigger"
+BEFORE INSERT OR UPDATE OF "tripLoadId", "wineTripItemId", "productId"
+ON "WineTripLoadItem"
+FOR EACH ROW
+EXECUTE FUNCTION "validate_wine_trip_load_item_relationship"();
+
+-- A trip load cannot be moved to another trip after it has
+-- acquired load items or stock movements.
+CREATE FUNCTION "prevent_wine_trip_load_reassignment"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW."tripId" IS DISTINCT FROM OLD."tripId"
+     AND (
+       EXISTS (
+         SELECT 1
+         FROM "WineTripLoadItem"
+         WHERE "tripLoadId" = OLD."id"
+       )
+       OR EXISTS (
+         SELECT 1
+         FROM "StockMovement"
+         WHERE "wineTripLoadId" = OLD."id"
+       )
+     )
+  THEN
+    RAISE EXCEPTION
+      'A wine trip load cannot be reassigned after load items or stock movements exist.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER "WineTripLoad_prevent_reassignment_trigger"
+BEFORE UPDATE OF "tripId"
+ON "WineTripLoad"
+FOR EACH ROW
+EXECUTE FUNCTION "prevent_wine_trip_load_reassignment"();
+
+-- A trip item cannot be moved to another trip or product after
+-- load items have been linked to it.
+CREATE FUNCTION "prevent_wine_trip_item_reassignment"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF (
+       NEW."tripId" IS DISTINCT FROM OLD."tripId"
+       OR NEW."productId" IS DISTINCT FROM OLD."productId"
+     )
+     AND EXISTS (
+       SELECT 1
+       FROM "WineTripLoadItem"
+       WHERE "wineTripItemId" = OLD."id"
+     )
+  THEN
+    RAISE EXCEPTION
+      'A wine trip item cannot change its trip or product after load items reference it.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER "WineTripItem_prevent_reassignment_trigger"
+BEFORE UPDATE OF "tripId", "productId"
+ON "WineTripItem"
+FOR EACH ROW
+EXECUTE FUNCTION "prevent_wine_trip_item_reassignment"();
+
+-- A stock movement referencing a trip load must reference the
+-- same trip that owns that load.
+CREATE FUNCTION "validate_wine_stock_movement_relationship"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  load_trip_id TEXT;
+BEGIN
+  IF NEW."wineTripLoadId" IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW."wineTripId" IS NULL THEN
+    RAISE EXCEPTION
+      'A stock movement referencing a wine trip load must also reference its trip.';
+  END IF;
+
+  SELECT "tripId"
+  INTO load_trip_id
+  FROM "WineTripLoad"
+  WHERE "id" = NEW."wineTripLoadId"
+  FOR SHARE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Referenced wine trip load does not exist.';
+  END IF;
+
+  IF load_trip_id IS DISTINCT FROM NEW."wineTripId" THEN
+    RAISE EXCEPTION
+      'Stock movement trip must match the trip that owns its load.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER "StockMovement_validate_wine_trip_relationship_trigger"
+BEFORE INSERT OR UPDATE OF "wineTripId", "wineTripLoadId"
+ON "StockMovement"
+FOR EACH ROW
+EXECUTE FUNCTION "validate_wine_stock_movement_relationship"();
+
+-- ============================================================
+-- CASH ADJUSTMENT INTEGRITY
+-- ============================================================
+
 -- Cash entry cannot generate both a shortage charge and a salary addition.
+--
+-- Locking the cash entry serializes competing inserts/updates
+-- against the same cash entry.
 CREATE FUNCTION "prevent_conflicting_wine_cash_adjustments"()
 RETURNS TRIGGER
 LANGUAGE plpgsql

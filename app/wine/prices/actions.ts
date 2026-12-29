@@ -53,7 +53,7 @@ export async function updateWinePrices(formData: FormData) {
     redirect("/?error=forbidden");
   }
 
-  const productId = String(formData.get("productId") ?? "");
+  const productId = String(formData.get("productId") ?? "").trim();
   const note = String(formData.get("note") ?? "").trim();
 
   if (!productId || note.length > 500) {
@@ -77,6 +77,19 @@ export async function updateWinePrices(formData: FormData) {
   };
 
   const result = await db.$transaction(async (tx) => {
+    // Lock this product row so simultaneous price updates are serialized.
+    const lockedProducts = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "Product"
+      WHERE "id" = ${productId}
+      FOR UPDATE
+    `;
+
+    if (lockedProducts.length === 0) {
+      return "NOT_FOUND" as const;
+    }
+
+    // Read prices only after acquiring the row lock.
     const product = await tx.product.findFirst({
       where: {
         id: productId,
@@ -145,8 +158,7 @@ export async function updateWinePrices(formData: FormData) {
       data: {
         userId: user.id,
         seasonalWorkerId: user.seasonalWorkerId ?? null,
-        seasonalAssignmentId:
-          user.seasonalAssignmentId ?? null,
+        seasonalAssignmentId: user.seasonalAssignmentId ?? null,
         action: "WINE_PRICES_UPDATED",
         entityType: "PRODUCT",
         entityId: product.id,

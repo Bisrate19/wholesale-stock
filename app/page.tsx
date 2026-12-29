@@ -39,6 +39,11 @@ export default async function DashboardPage({
     "seasonal-workers:manage",
   );
 
+  // Wine Management access.
+  const canAccessWine =
+    permissions.has("wine:manage") ||
+    permissions.has("wine:price");
+
   const cardClass =
     "group rounded-xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md";
 
@@ -107,6 +112,23 @@ export default async function DashboardPage({
                 </p>
                 <p className="mt-4 text-sm font-medium text-blue-700">
                   Open Stock →
+                </p>
+              </Link>
+            )}
+
+            {canAccessWine && (
+              <Link href="/wine" className={cardClass}>
+                <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-rose-50 text-rose-700">
+                  <span className="text-xl">W</span>
+                </div>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Wine Management
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-gray-500">
+                  Manage wine vehicle operations, assignments and selling prices.
+                </p>
+                <p className="mt-4 text-sm font-medium text-blue-700">
+                  Open Wine Management →
                 </p>
               </Link>
             )}
