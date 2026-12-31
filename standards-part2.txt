@@ -1,0 +1,90 @@
+              ← Wine Dashboard
+            </Link>
+            <h1 className="mt-3 text-2xl font-bold text-gray-900">
+              Vehicle Standard Loads
+            </h1>
+            <p className="mt-2 text-sm text-gray-500">
+              Configure the target wine quantities for each active vehicle.
+              Saving a standard does not move or change physical stock.
+            </p>
+          </div>
+        </header>
+
+        {params.success && successMessages[params.success] && (
+          <div className="mb-5 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-800">
+            {successMessages[params.success]}
+          </div>
+        )}
+
+        {params.error && errorMessages[params.error] && (
+          <div className="mb-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            {errorMessages[params.error]}
+          </div>
+        )}
+
+        <section className="mb-8 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+          <h2 className="mb-4 text-lg font-semibold text-gray-900">
+            Select Vehicle
+          </h2>
+
+          {vehicles.length === 0 ? (
+            <p className="text-sm text-gray-500">
+              No active vehicles with active vehicle locations were found.
+              Register or activate a vehicle first.
+            </p>
+          ) : (
+            <form method="GET" className="flex flex-wrap items-end gap-3">
+              <div className="min-w-64 flex-1">
+                <label
+                  htmlFor="vehicleId"
+                  className="mb-1 block text-sm font-medium text-gray-700"
+                >
+                  Vehicle
+                </label>
+                <select
+                  id="vehicleId"
+                  name="vehicleId"
+                  defaultValue={selectedVehicle?.id ?? ""}
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                >
+                  {vehicles.map((vehicle) => (
+                    <option key={vehicle.id} value={vehicle.id}>
+                      {vehicle.name}
+                      {vehicle.plateNumber
+                        ? ` (${vehicle.plateNumber})`
+                        : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="submit"
+                className="rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-gray-700"
+              >
+                View Standards
+              </button>
+            </form>
+          )}
+        </section>
+
+        {selectedVehicle && (
+          <section className="mb-10">
+            <div className="mb-5">
+              <h2 className="text-xl font-semibold text-gray-900">
+                {selectedVehicle.name}
+              </h2>
+              <p className="mt-1 text-sm text-gray-500">
+                Location: {selectedVehicle.location.name}
+                {selectedVehicle.plateNumber
+                  ? ` · Plate: ${selectedVehicle.plateNumber}`
+                  : ""}
+              </p>
+            </div>
+
+            {products.length === 0 ? (
+              <div className="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-500">
+                No active products in the active Wine category were found.
+              </div>
+            ) : (
+              <div className="grid gap-5 lg:grid-cols-2">

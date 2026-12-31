@@ -15,6 +15,7 @@ export default async function WineDashboardPage() {
 
   const canManageWine = permissions.has("wine:manage");
   const canManagePrices = permissions.has("wine:price");
+  const isOwner = user.role === "OWNER";
 
   if (!canManageWine && !canManagePrices) {
     redirect("/?error=forbidden");
@@ -111,6 +112,26 @@ export default async function WineDashboardPage() {
                 </p>
                 <p className="mt-4 text-sm font-medium text-blue-700">
                   Open Assignments →
+                </p>
+              </Link>
+            )}
+
+            {isOwner && (
+              <Link
+                href="/wine/standards"
+                className={cardClass}
+              >
+                <div className="mb-4 flex size-11 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+                  <span className="text-xl">S</span>
+                </div>
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Vehicle Standard Loads
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-gray-500">
+                  Configure target wine quantities for each vehicle, including crates and loose bottles.
+                </p>
+                <p className="mt-4 text-sm font-medium text-blue-700">
+                  Manage Load Standards →
                 </p>
               </Link>
             )}

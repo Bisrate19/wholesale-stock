@@ -1,9 +1,10 @@
+
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/require-auth";
-import { assignVehicleEmployees } from "./actions";
-
-export const dynamic = "force-dynamic";
+type SearchParams = Promise<{
+  date?: string;
+}>;
 
 function getEthiopianBusinessDate() {
   return new Intl.DateTimeFormat("en-CA", {
@@ -14,40 +15,40 @@ function getEthiopianBusinessDate() {
   }).format(new Date());
 }
 
-const errors: Record<string, string> = {
-  invalid: "Please complete all required fields correctly.",
-  "invalid-vehicle": "The selected vehicle is unavailable.",
-  "invalid-employee":
-    "Select active, non-temporary employee accounts.",
-  closed: "This business day is already closed. Its assignment cannot be changed.",
-};
+function isValidDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
+  );
+}
 
 export default async function WineAssignmentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    error?: string;
-    success?: string;
-    date?: string;
-  }>;
+  searchParams: SearchParams;
 }) {
   await requirePermission("wine:manage");
 
   const params = await searchParams;
-
   const today = getEthiopianBusinessDate();
+
   const selectedDate =
-    params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date)
-      ? params.date
-      : today;
+    params.date && isValidDate(params.date) ? params.date : today;
 
-  const businessDate = new Date(
-    `${selectedDate}T00:00:00.000Z`,
-  );
-
-  const [vehicles, employees, assignments] = await Promise.all([
+  const [vehicles, employees] = await Promise.all([
     db.vehicle.findMany({
       where: { status: "ACTIVE" },
+      select: {
+        id: true,
+        name: true,
+        plateNumber: true,
+      },
       orderBy: { name: "asc" },
     }),
 
@@ -57,214 +58,215 @@ export default async function WineAssignmentsPage({
         isTemporary: false,
         role: { not: "SEASONAL_WORKER" },
       },
-      orderBy: { name: "asc" },
       select: {
         id: true,
         name: true,
         username: true,
       },
-    }),
-
-    db.vehicleEmployeeAssignment.findMany({
-      where: {
-        businessDate,
-        endedAt: null,
-      },
-      include: {
-        vehicle: true,
-        driver: true,
-        salesperson: true,
-      },
-      orderBy: {
-        vehicle: { name: "asc" },
-      },
+      orderBy: { name: "asc" },
     }),
   ]);
 
-  const field =
-    "mt-1 w-full rounded border border-gray-300 p-2";
-
   return (
-    <main className="mx-auto max-w-5xl p-6">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <main className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">
-            Wine Vehicle Assignments
+            Vehicle Employee Assignments
           </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Assign drivers and salespeople to vehicles for each
-            business date.
+          <p className="mt-1 text-sm text-muted-foreground">
+            Assign a driver and salesperson to each vehicle for a business day.
           </p>
         </div>
 
-        <Link href="/" className="text-blue-700 underline">
-          Dashboard
+        <Link
+          href="/wine"
+          className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
+        >
+          Back to Wine Management
         </Link>
-      </header>
+      </div>
 
-      {params.error && errors[params.error] && (
-        <p className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-red-700">
-          {errors[params.error]}
-        </p>
-      )}
-
-      {params.success === "assigned" && (
-        <p className="mb-4 rounded border border-green-200 bg-green-50 p-3 text-green-700">
-          Vehicle assignment saved successfully.
-        </p>
-      )}
-
-      {params.success === "unchanged" && (
-        <p className="mb-4 rounded border p-3 text-gray-700">
-          These employees are already assigned to this vehicle.
-        </p>
-      )}
-
-      <section className="mb-8 rounded-lg border bg-white p-5">
-        <h2 className="mb-4 text-lg font-semibold">
-          Assign employees
+      <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
+        <h2 className="font-semibold">
+          Wine v1 database migration is pending
         </h2>
+        <p className="mt-1 text-sm">
+          Assignment saving and existing assignment records are unavailable
+          until the Wine v1 database migration is applied. This page is
+          currently a read-only preview. No assignments will be created or
+          changed here.
+        </p>
+      </div>
 
-        <form action={assignVehicleEmployees} className="space-y-4">
-          <label className="block">
-            Business date
+      <section className="rounded-lg border p-5">
+        <h2 className="text-lg font-semibold">Assignment Preview</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Selected business date: {selectedDate}
+        </p>
+
+        <form method="GET" className="mt-4 flex flex-wrap items-end gap-3">
+          <div>
+            <label
+              htmlFor="date"
+              className="mb-1 block text-sm font-medium"
+            >
+              Business Date
+            </label>
             <input
+              id="date"
+              name="date"
               type="date"
-              name="businessDate"
-              required
               defaultValue={selectedDate}
-              className={field}
+              className="rounded-md border px-3 py-2"
             />
-          </label>
-
-          <label className="block">
-            Vehicle
-            <select
-              name="vehicleId"
-              required
-              className={field}
-              defaultValue=""
-            >
-              <option value="" disabled>
-                Select vehicle
-              </option>
-
-              {vehicles.map((vehicle) => (
-                <option key={vehicle.id} value={vehicle.id}>
-                  {vehicle.name}
-                  {vehicle.plateNumber
-                    ? ` (${vehicle.plateNumber})`
-                    : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block">
-            Driver
-            <select
-              name="driverUserId"
-              required
-              className={field}
-              defaultValue=""
-            >
-              <option value="" disabled>
-                Select driver
-              </option>
-
-              {employees.map((employee) => (
-                <option key={employee.id} value={employee.id}>
-                  {employee.name} ({employee.username})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block">
-            Salesperson
-            <select
-              name="salespersonUserId"
-              required
-              className={field}
-              defaultValue=""
-            >
-              <option value="" disabled>
-                Select salesperson
-              </option>
-
-              {employees.map((employee) => (
-                <option key={employee.id} value={employee.id}>
-                  {employee.name} ({employee.username})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block">
-            Note (optional)
-            <textarea
-              name="note"
-              rows={2}
-              maxLength={500}
-              className={field}
-            />
-          </label>
+          </div>
 
           <button
             type="submit"
-            className="rounded bg-gray-900 px-5 py-2.5 text-white hover:bg-gray-800"
+            className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
           >
-            Save assignment
+            View Date
           </button>
         </form>
-      </section>
 
-      <section>
-        <h2 className="mb-3 text-lg font-semibold">
-          Assignments for {selectedDate}
-        </h2>
-
-        {assignments.length === 0 ? (
-          <p className="rounded border p-4 text-gray-500">
-            No active assignments for this business date.
-          </p>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="p-3">Vehicle</th>
-                  <th className="p-3">Driver</th>
-                  <th className="p-3">Salesperson</th>
-                  <th className="p-3">Assigned at</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {assignments.map((assignment) => (
-                  <tr key={assignment.id} className="border-t">
-                    <td className="p-3">
-                      {assignment.vehicle.name}
-                    </td>
-                    <td className="p-3">
-                      {assignment.driver.name}
-                    </td>
-                    <td className="p-3">
-                      {assignment.salesperson.name}
-                    </td>
-                    <td className="p-3">
-                      {assignment.assignedAt.toLocaleString(
-                        "en-GB",
-                        { timeZone: "Africa/Addis_Ababa" },
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <fieldset disabled className="mt-6 space-y-4 opacity-70">
+          <div>
+            <label className="mb-1 block text-sm font-medium">
+              Vehicle
+            </label>
+            <select className="w-full rounded-md border px-3 py-2">
+              <option value="">Select vehicle</option>
+              {vehicles.map((vehicle) => (
+                <option key={vehicle.id} value={vehicle.id}>
+                  {vehicle.name} — {vehicle.plateNumber}
+                </option>
+              ))}
+            </select>
           </div>
-        )}
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-sm font-medium">
+                Driver
+              </label>
+              <select className="w-full rounded-md border px-3 py-2">
+                <option value="">Select driver</option>
+                {employees.map((employee) => (
+                  <option key={employee.id} value={employee.id}>
+                    {employee.name} ({employee.username})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium">
+                Salesperson
+              </label>
+              <select className="w-full rounded-md border px-3 py-2">
+                <option value="">Select salesperson</option>
+                {employees.map((employee) => (
+                  <option key={employee.id} value={employee.id}>
+                    {employee.name} ({employee.username})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">
+              Note (optional)
+            </label>
+            <textarea
+              rows={3}
+              className="w-full rounded-md border px-3 py-2"
+              placeholder="Assignment note"
+            />
+          </div>
+
+          <button
+            type="button"
+            className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground"
+          >
+            Save Assignment
+          </button>
+        </fieldset>
+
+        <p className="mt-3 text-xs text-muted-foreground">
+          Saving is disabled until the database migration is installed.
+        </p>
       </section>
+
+      <section className="rounded-lg border p-5">
+        <h2 className="text-lg font-semibold">Available Resources</h2>
+
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <div className="rounded-md bg-muted/50 p-4">
+            <p className="text-sm text-muted-foreground">Active Vehicles</p>
+            <p className="mt-1 text-2xl font-semibold">
+              {vehicles.length}
+            </p>
+            {vehicles.length > 0 ? (
+              <ul className="mt-3 space-y-2 text-sm">
+                {vehicles.map((vehicle) => (
+                  <li key={vehicle.id}>
+                    <span className="font-medium">{vehicle.name}</span>
+                    <span className="text-muted-foreground">
+                      {" "}— {vehicle.plateNumber}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-muted-foreground">
+                No active vehicles found.
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-md bg-muted/50 p-4">
+            <p className="text-sm text-muted-foreground">
+              Eligible Employees
+            </p>
+            <p className="mt-1 text-2xl font-semibold">
+              {employees.length}
+            </p>
+            {employees.length > 0 ? (
+              <ul className="mt-3 space-y-2 text-sm">
+                {employees.map((employee) => (
+                  <li key={employee.id}>
+                    <span className="font-medium">{employee.name}</span>
+                    <span className="text-muted-foreground">
+                      {" "}({employee.username})
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-muted-foreground">
+                No eligible employees found.
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <div className="flex flex-wrap gap-3">
+        <Link
+          href="/wine/vehicles"
+          className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
+        >
+          Vehicle Management
+        </Link>
+        <Link
+          href="/wine"
+          className="rounded-md border px-4 py-2 text-sm hover:bg-muted"
+        >
+          Wine Dashboard
+        </Link>
+      </div>
     </main>
   );
 }
