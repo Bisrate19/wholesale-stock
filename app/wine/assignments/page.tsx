@@ -2,8 +2,12 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/require-auth";
+import { assignVehicleEmployees } from "./actions";
+
 type SearchParams = Promise<{
   date?: string;
+  success?: string;
+  error?: string;
 }>;
 
 function getEthiopianBusinessDate() {
@@ -16,9 +20,7 @@ function getEthiopianBusinessDate() {
 }
 
 function isValidDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
 
   const date = new Date(`${value}T00:00:00.000Z`);
 
@@ -41,9 +43,17 @@ export default async function WineAssignmentsPage({
   const selectedDate =
     params.date && isValidDate(params.date) ? params.date : today;
 
-  const [vehicles, employees] = await Promise.all([
+  const businessDate = new Date(`${selectedDate}T00:00:00.000Z`);
+
+  const [vehicles, assignments] = await Promise.all([
     db.vehicle.findMany({
-      where: { status: "ACTIVE" },
+      where: {
+        status: "ACTIVE",
+        location: {
+          active: true,
+          type: "VEHICLE",
+        },
+      },
       select: {
         id: true,
         name: true,
@@ -52,20 +62,38 @@ export default async function WineAssignmentsPage({
       orderBy: { name: "asc" },
     }),
 
-    db.user.findMany({
+    db.vehicleEmployeeAssignment.findMany({
       where: {
-        active: true,
-        isTemporary: false,
-        role: { not: "SEASONAL_WORKER" },
+        businessDate,
+        endedAt: null,
       },
       select: {
         id: true,
-        name: true,
-        username: true,
+        vehicleId: true,
+        driverName: true,
+        salespersonName: true,
+        assignedAt: true,
       },
-      orderBy: { name: "asc" },
     }),
   ]);
+
+  const assignmentByVehicle = new Map(
+    assignments.map((assignment) => [
+      assignment.vehicleId,
+      assignment,
+    ]),
+  );
+
+  const successMessages: Record<string, string> = {
+    assigned: "Vehicle assignment saved successfully.",
+    unchanged: "These names are already assigned to this vehicle.",
+  };
+
+  const errorMessages: Record<string, string> = {
+    invalid: "Enter a driver, salesperson, vehicle, and valid business date. Names must not exceed 120 characters.",
+    "invalid-vehicle": "The selected vehicle is unavailable or inactive.",
+    closed: "This vehicle's business day is closed. Its assignment cannot be changed.",
+  };
 
   return (
     <main className="space-y-6">
@@ -75,7 +103,8 @@ export default async function WineAssignmentsPage({
             Vehicle Employee Assignments
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Assign a driver and salesperson to each vehicle for a business day.
+            Enter the driver and salesperson names assigned to each vehicle
+            for a business day. They do not need system accounts.
           </p>
         </div>
 
@@ -87,23 +116,20 @@ export default async function WineAssignmentsPage({
         </Link>
       </div>
 
-      <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
-        <h2 className="font-semibold">
-          Wine v1 database migration is pending
-        </h2>
-        <p className="mt-1 text-sm">
-          Assignment saving and existing assignment records are unavailable
-          until the Wine v1 database migration is applied. This page is
-          currently a read-only preview. No assignments will be created or
-          changed here.
-        </p>
-      </div>
+      {params.success && successMessages[params.success] && (
+        <div className="rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-green-900">
+          {successMessages[params.success]}
+        </div>
+      )}
+
+      {params.error && errorMessages[params.error] && (
+        <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900">
+          {errorMessages[params.error]}
+        </div>
+      )}
 
       <section className="rounded-lg border p-5">
-        <h2 className="text-lg font-semibold">Assignment Preview</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Selected business date: {selectedDate}
-        </p>
+        <h2 className="text-lg font-semibold">Business Date</h2>
 
         <form method="GET" className="mt-4 flex flex-wrap items-end gap-3">
           <div>
@@ -111,13 +137,14 @@ export default async function WineAssignmentsPage({
               htmlFor="date"
               className="mb-1 block text-sm font-medium"
             >
-              Business Date
+              Select business date
             </label>
             <input
               id="date"
               name="date"
               type="date"
               defaultValue={selectedDate}
+              required
               className="rounded-md border px-3 py-2"
             />
           </div>
@@ -129,78 +156,150 @@ export default async function WineAssignmentsPage({
             View Date
           </button>
         </form>
+      </section>
 
-        <fieldset disabled className="mt-6 space-y-4 opacity-70">
-          <div>
-            <label className="mb-1 block text-sm font-medium">
-              Vehicle
-            </label>
-            <select className="w-full rounded-md border px-3 py-2">
-              <option value="">Select vehicle</option>
-              {vehicles.map((vehicle) => (
-                <option key={vehicle.id} value={vehicle.id}>
-                  {vehicle.name} — {vehicle.plateNumber}
-                </option>
-              ))}
-            </select>
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold">Vehicle Assignments</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Assignments for {selectedDate}. Each vehicle has one current
+            assignment for this date. The same person may fill both roles.
+          </p>
+        </div>
+
+        {vehicles.length === 0 ? (
+          <div className="rounded-lg border p-5 text-sm text-muted-foreground">
+            No active vehicles are available. Register or activate a vehicle
+            before creating an assignment.
           </div>
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {vehicles.map((vehicle) => {
+              const assignment = assignmentByVehicle.get(vehicle.id);
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-sm font-medium">
-                Driver
-              </label>
-              <select className="w-full rounded-md border px-3 py-2">
-                <option value="">Select driver</option>
-                {employees.map((employee) => (
-                  <option key={employee.id} value={employee.id}>
-                    {employee.name} ({employee.username})
-                  </option>
-                ))}
-              </select>
-            </div>
+              return (
+                <form
+                  key={vehicle.id}
+                  action={assignVehicleEmployees}
+                  className="space-y-4 rounded-lg border p-5"
+                >
+                  <input
+                    type="hidden"
+                    name="vehicleId"
+                    value={vehicle.id}
+                  />
 
-            <div>
-              <label className="mb-1 block text-sm font-medium">
-                Salesperson
-              </label>
-              <select className="w-full rounded-md border px-3 py-2">
-                <option value="">Select salesperson</option>
-                {employees.map((employee) => (
-                  <option key={employee.id} value={employee.id}>
-                    {employee.name} ({employee.username})
-                  </option>
-                ))}
-              </select>
-            </div>
+                  <input
+                    type="hidden"
+                    name="businessDate"
+                    value={selectedDate}
+                  />
+
+                  <div>
+                    <h3 className="font-semibold">{vehicle.name}</h3>
+                    <p className="text-sm text-muted-foreground">
+                      {vehicle.plateNumber || "No plate number"}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor={`driver-${vehicle.id}`}
+                      className="mb-1 block text-sm font-medium"
+                    >
+                      Driver name
+                    </label>
+
+                    <input
+                      id={`driver-${vehicle.id}`}
+                      name="driverName"
+                      type="text"
+                      required
+                      minLength={1}
+                      maxLength={120}
+                      defaultValue={assignment?.driverName ?? ""}
+                      placeholder="Enter driver's full name"
+                      autoComplete="off"
+                      className="w-full rounded-md border px-3 py-2"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor={`salesperson-${vehicle.id}`}
+                      className="mb-1 block text-sm font-medium"
+                    >
+                      Salesperson name
+                    </label>
+
+                    <input
+                      id={`salesperson-${vehicle.id}`}
+                      name="salespersonName"
+                      type="text"
+                      required
+                      minLength={1}
+                      maxLength={120}
+                      defaultValue={assignment?.salespersonName ?? ""}
+                      placeholder="Enter salesperson's full name"
+                      autoComplete="off"
+                      className="w-full rounded-md border px-3 py-2"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor={`note-${vehicle.id}`}
+                      className="mb-1 block text-sm font-medium"
+                    >
+                      Assignment note (optional)
+                    </label>
+
+                    <textarea
+                      id={`note-${vehicle.id}`}
+                      name="note"
+                      rows={2}
+                      maxLength={500}
+                      placeholder="Optional assignment note"
+                      className="w-full rounded-md border px-3 py-2"
+                    />
+                  </div>
+
+                  <div className="rounded-md bg-muted/50 p-3 text-sm">
+                    {assignment ? (
+                      <>
+                        <p className="font-medium">Current assignment</p>
+                        <p className="mt-1">
+                          Driver: {assignment.driverName}
+                        </p>
+                        <p>
+                          Salesperson: {assignment.salespersonName}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Assigned {assignment.assignedAt.toLocaleString()}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-muted-foreground">
+                        No assignment has been saved for this date.
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground"
+                  >
+                    {assignment ? "Update Assignment" : "Save Assignment"}
+                  </button>
+                </form>
+              );
+            })}
           </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium">
-              Note (optional)
-            </label>
-            <textarea
-              rows={3}
-              className="w-full rounded-md border px-3 py-2"
-              placeholder="Assignment note"
-            />
-          </div>
-
-          <button
-            type="button"
-            className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground"
-          >
-            Save Assignment
-          </button>
-        </fieldset>
-
-        <p className="mt-3 text-xs text-muted-foreground">
-          Saving is disabled until the database migration is installed.
-        </p>
+        )}
       </section>
 
       <section className="rounded-lg border p-5">
-        <h2 className="text-lg font-semibold">Available Resources</h2>
+        <h2 className="text-lg font-semibold">Assignment Summary</h2>
 
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <div className="rounded-md bg-muted/50 p-4">
@@ -208,47 +307,17 @@ export default async function WineAssignmentsPage({
             <p className="mt-1 text-2xl font-semibold">
               {vehicles.length}
             </p>
-            {vehicles.length > 0 ? (
-              <ul className="mt-3 space-y-2 text-sm">
-                {vehicles.map((vehicle) => (
-                  <li key={vehicle.id}>
-                    <span className="font-medium">{vehicle.name}</span>
-                    <span className="text-muted-foreground">
-                      {" "}— {vehicle.plateNumber}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 text-sm text-muted-foreground">
-                No active vehicles found.
-              </p>
-            )}
           </div>
 
           <div className="rounded-md bg-muted/50 p-4">
             <p className="text-sm text-muted-foreground">
-              Eligible Employees
+              Vehicles Assigned
             </p>
             <p className="mt-1 text-2xl font-semibold">
-              {employees.length}
+              {assignments.filter((assignment) =>
+                vehicles.some((vehicle) => vehicle.id === assignment.vehicleId),
+              ).length}
             </p>
-            {employees.length > 0 ? (
-              <ul className="mt-3 space-y-2 text-sm">
-                {employees.map((employee) => (
-                  <li key={employee.id}>
-                    <span className="font-medium">{employee.name}</span>
-                    <span className="text-muted-foreground">
-                      {" "}({employee.username})
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 text-sm text-muted-foreground">
-                No eligible employees found.
-              </p>
-            )}
           </div>
         </div>
       </section>
@@ -260,6 +329,7 @@ export default async function WineAssignmentsPage({
         >
           Vehicle Management
         </Link>
+
         <Link
           href="/wine"
           className="rounded-md border px-4 py-2 text-sm hover:bg-muted"

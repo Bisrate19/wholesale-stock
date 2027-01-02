@@ -1,3 +1,4 @@
+
 "use server";
 
 import { redirect } from "next/navigation";
@@ -16,61 +17,64 @@ function isValidDate(value: string): boolean {
   );
 }
 
+function assignmentUrl(
+  date: string,
+  key: "success" | "error",
+  value: string,
+): string {
+  const params = new URLSearchParams();
+
+  if (isValidDate(date)) {
+    params.set("date", date);
+  }
+
+  params.set(key, value);
+
+  return `/wine/assignments?${params.toString()}`;
+}
+
 export async function assignVehicleEmployees(formData: FormData) {
   const user = await requirePermission("wine:manage");
 
-  const vehicleId = String(formData.get("vehicleId") ?? "");
+  const vehicleId = String(formData.get("vehicleId") ?? "").trim();
   const businessDateInput = String(
     formData.get("businessDate") ?? "",
   );
-  const driverUserId = String(formData.get("driverUserId") ?? "");
-  const salespersonUserId = String(
-    formData.get("salespersonUserId") ?? "",
-  );
+  const driverName = String(formData.get("driverName") ?? "").trim();
+  const salespersonName = String(
+    formData.get("salespersonName") ?? "",
+  ).trim();
   const note = String(formData.get("note") ?? "").trim();
 
   if (
     !vehicleId ||
     !isValidDate(businessDateInput) ||
-    !driverUserId ||
-    !salespersonUserId
+    !driverName ||
+    !salespersonName ||
+    driverName.length > 120 ||
+    salespersonName.length > 120 ||
+    note.length > 500
   ) {
-    redirect("/wine/assignments?error=invalid");
+    redirect(assignmentUrl(businessDateInput, "error", "invalid"));
   }
 
   const businessDate = new Date(
     `${businessDateInput}T00:00:00.000Z`,
   );
 
-  const [vehicle, driver, salesperson] = await Promise.all([
-    db.vehicle.findUnique({
-      where: { id: vehicleId },
-    }),
-    db.user.findUnique({
-      where: { id: driverUserId },
-    }),
-    db.user.findUnique({
-      where: { id: salespersonUserId },
-    }),
-  ]);
+  const vehicle = await db.vehicle.findUnique({
+    where: { id: vehicleId },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+    },
+  });
 
   if (!vehicle || vehicle.status !== "ACTIVE") {
-    redirect("/wine/assignments?error=invalid-vehicle");
-  }
-
-  const validEmployee = (employee: typeof driver) =>
-    employee !== null &&
-    employee.active &&
-    !employee.isTemporary &&
-    employee.role !== "SEASONAL_WORKER";
-
-    if (
-    !driver ||
-    !salesperson ||
-    !validEmployee(driver) ||
-    !validEmployee(salesperson)
-  ) {
-    redirect("/wine/assignments?error=invalid-employee");
+    redirect(
+      assignmentUrl(businessDateInput, "error", "invalid-vehicle"),
+    );
   }
 
   let unchanged = false;
@@ -104,8 +108,8 @@ export async function assignVehicleEmployees(formData: FormData) {
 
       if (
         currentAssignment &&
-        currentAssignment.driverUserId === driverUserId &&
-        currentAssignment.salespersonUserId === salespersonUserId
+        currentAssignment.driverName === driverName &&
+        currentAssignment.salespersonName === salespersonName
       ) {
         unchanged = true;
         return;
@@ -126,24 +130,22 @@ export async function assignVehicleEmployees(formData: FormData) {
           data: {
             vehicleId,
             businessDate,
-            driverUserId,
-            salespersonUserId,
+            driverName,
+            salespersonName,
             assignedById: user.id,
             note: note || null,
           },
         });
 
-      // Keep the daily session's employee snapshot synchronized
-      // with the latest assignment for cash attribution.
       if (dailySession) {
         await tx.wineDailySession.update({
           where: { id: dailySession.id },
           data: {
             assignmentId: assignment.id,
-            driverUserId,
-            salespersonUserId,
-            driverNameSnapshot: driver.name,
-            salespersonNameSnapshot: salesperson.name,
+            driverUserId: null,
+            salespersonUserId: null,
+            driverNameSnapshot: driverName,
+            salespersonNameSnapshot: salespersonName,
           },
         });
       }
@@ -161,10 +163,8 @@ export async function assignVehicleEmployees(formData: FormData) {
             vehicleId,
             vehicleName: vehicle.name,
             businessDate: businessDateInput,
-            driverUserId,
-            driverName: driver.name,
-            salespersonUserId,
-            salespersonName: salesperson.name,
+            driverName,
+            salespersonName,
             previousAssignmentId:
               currentAssignment?.id ?? null,
           },
@@ -176,18 +176,23 @@ export async function assignVehicleEmployees(formData: FormData) {
       error instanceof Error &&
       error.message === "WINE_DAY_CLOSED"
     ) {
-      redirect("/wine/assignments?error=closed");
+      redirect(
+        assignmentUrl(businessDateInput, "error", "closed"),
+      );
     }
 
     throw error;
   }
 
   revalidatePath("/wine/assignments");
+  revalidatePath("/wine");
   revalidatePath("/");
 
-  if (unchanged) {
-    redirect("/wine/assignments?success=unchanged");
-  }
-
-  redirect("/wine/assignments?success=assigned");
+  redirect(
+    assignmentUrl(
+      businessDateInput,
+      "success",
+      unchanged ? "unchanged" : "assigned",
+    ),
+  );
 }

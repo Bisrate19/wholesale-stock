@@ -1,4 +1,3 @@
-
 generator client {
   provider        = "prisma-client"
   output          = "../generated/prisma"
@@ -8,7 +7,6 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
-
 
 enum LocationType {
   WAREHOUSE
@@ -123,7 +121,6 @@ enum WineReopenStatus {
   REJECTED
 }
 
-
 model Category {
   id        String    @id @default(cuid())
   name      String    @unique
@@ -147,7 +144,7 @@ model Product {
   updatedAt         DateTime @updatedAt
   categoryId        String
 
-  category              Category                   @relation(fields: [categoryId], references: [id])
+  category              Category                     @relation(fields: [categoryId], references: [id])
   movements             StockMovement[]
   levels                StockLevel[]
   receivingItems        ReceivingItem[]
@@ -177,18 +174,18 @@ model Location {
   active    Boolean      @default(true)
   createdAt DateTime     @default(now())
 
-  vehicle         Vehicle?
-  movementsFrom  StockMovement[] @relation("MovementFrom")
-  movementsTo    StockMovement[] @relation("MovementTo")
-  levels          StockLevel[]
+  vehicle          Vehicle?
+  movementsFrom    StockMovement[]   @relation("MovementFrom")
+  movementsTo      StockMovement[]   @relation("MovementTo")
+  levels           StockLevel[]
   stockAdjustments StockAdjustment[]
 }
 
 model StockLevel {
-  id         String   @id @default(cuid())
+  id         String @id @default(cuid())
   productId  String
   locationId String
-  quantity   Int      @default(0)
+  quantity   Int    @default(0)
 
   product  Product  @relation(fields: [productId], references: [id])
   location Location @relation(fields: [locationId], references: [id])
@@ -208,7 +205,7 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  movements StockMovement[]
+  movements  StockMovement[]
   activities ActivityLog[]
 
   receivingsCreated   Receiving[] @relation("ReceivingCreatedBy")
@@ -216,16 +213,16 @@ model User {
   dispatchesCreated   Dispatch[]  @relation("DispatchCreatedBy")
   dispatchesConfirmed Dispatch[]  @relation("DispatchConfirmedBy")
 
-  wineSessionsCreated WineSession[] @relation("WineSessionCreatedBy")
-  wineSessionsClosed  WineSession[] @relation("WineSessionClosedBy")
+  wineSessionsCreated WineSession[]         @relation("WineSessionCreatedBy")
+  wineSessionsClosed  WineSession[]         @relation("WineSessionClosedBy")
   priceChanges        ProductPriceHistory[] @relation("PriceChangedBy")
 
   sessions Session[]
 
-  vehicleAssignmentsMade       VehicleEmployeeAssignment[] @relation("VehicleAssignmentGrantor")
-  vehicleDriverAssignments     VehicleEmployeeAssignment[] @relation("VehicleAssignedDriver")
-  vehicleSalesAssignments      VehicleEmployeeAssignment[] @relation("VehicleAssignedSalesperson")
-  vehicleLoadStandardsChanged  VehicleLoadStandardHistory[] @relation("VehicleLoadStandardChangedBy")
+  vehicleAssignmentsMade      VehicleEmployeeAssignment[]  @relation("VehicleAssignmentGrantor")
+  vehicleDriverAssignments    VehicleEmployeeAssignment[]  @relation("VehicleAssignedDriver")
+  vehicleSalesAssignments     VehicleEmployeeAssignment[]  @relation("VehicleAssignedSalesperson")
+  vehicleLoadStandardsChanged VehicleLoadStandardHistory[] @relation("VehicleLoadStandardChangedBy")
 
   wineDailySessionsCreated       WineDailySession[] @relation("WineDailySessionCreatedBy")
   wineDailySessionsAsDriver      WineDailySession[] @relation("WineDailySessionDriver")
@@ -235,11 +232,11 @@ model User {
   wineTripsCounted  WineTrip[] @relation("WineTripCountedBy")
   wineTripsReviewed WineTrip[] @relation("WineTripReviewedBy")
 
-  wineTripLoadsCreated  WineTripLoad[] @relation("WineTripLoadCreatedBy")
+  wineTripLoadsCreated  WineTripLoad[]          @relation("WineTripLoadCreatedBy")
   wineTripStatusChanges WineTripStatusHistory[] @relation("WineTripStatusChangedBy")
 
-  wineDailyClosingsCreated WineDailyClosing[] @relation("WineDailyClosingBy")
-  winePricesChanged        WinePriceHistory[] @relation("WinePriceChangedBy")
+  wineDailyClosingsCreated WineDailyClosing[]          @relation("WineDailyClosingBy")
+  winePricesChanged        WinePriceHistory[]          @relation("WinePriceChangedBy")
   wineAssignmentsMade      VehicleEmployeeAssignment[] @relation("WineAssignmentChangedBy")
 
   wineCashEntriesCreated WineCashEntry[] @relation("WineCashEnteredBy")
@@ -253,24 +250,25 @@ model User {
   wineDriverAdjustmentsCreated   WineDriverAdjustment[] @relation("WineDriverAdjustmentCreatedBy")
   wineDriverAdjustmentsForDriver WineDriverAdjustment[] @relation("WineDriverAdjustmentsForDriver")
 
-  wineReopenRequestsCreated WineDailyReopenRequest[] @relation("WineReopenRequestedBy")
+  wineReopenRequestsCreated  WineDailyReopenRequest[] @relation("WineReopenRequestedBy")
   wineReopenRequestsReviewed WineDailyReopenRequest[] @relation("WineReopenReviewedBy")
 
   permissions        UserPermission[] @relation("UserPermissionAssignments")
   permissionsGranted UserPermission[] @relation("UserPermissionGrantor")
 
-  seasonalAssignments    SeasonalWorkerAssignment[] @relation("SeasonalAccount")
+  seasonalAssignments     SeasonalWorkerAssignment[] @relation("SeasonalAccount")
   seasonalAssignmentsMade SeasonalWorkerAssignment[] @relation("SeasonalAssignmentGrantor")
 
   stockAdjustmentsRequested StockAdjustment[] @relation("StockAdjustmentRequester")
   stockAdjustmentsReviewed  StockAdjustment[] @relation("StockAdjustmentReviewer")
-    @@unique([role], where: raw("\"role\" = 'SEASONAL_WORKER'"), map: "User_one_seasonal_worker_account")
+
+  @@unique([role], where: raw("\"role\" = 'SEASONAL_WORKER'"), map: "User_one_seasonal_worker_account")
 }
 
 model UserPermission {
   userId      String
   permission  PermissionCode
-  grantedAt   DateTime @default(now())
+  grantedAt   DateTime       @default(now())
   grantedById String?
 
   user      User  @relation("UserPermissionAssignments", fields: [userId], references: [id], onDelete: Cascade)
@@ -288,10 +286,10 @@ model SeasonalWorker {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  assignments     SeasonalWorkerAssignment[]
-  sessions        Session[]
-  activities      ActivityLog[]
-  loginAttempts   SeasonalWorkerLoginAttempt[]
+  assignments      SeasonalWorkerAssignment[]
+  sessions         Session[]
+  activities       ActivityLog[]
+  loginAttempts    SeasonalWorkerLoginAttempt[]
   stockAdjustments StockAdjustment[]
 
   @@index([active])
@@ -299,26 +297,26 @@ model SeasonalWorker {
 }
 
 model SeasonalWorkerAssignment {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   accountUserId String
   workerId      String
   assignedById  String
-  assignedAt    DateTime @default(now())
+  assignedAt    DateTime  @default(now())
   endedAt       DateTime?
 
-  accountUser User          @relation("SeasonalAccount", fields: [accountUserId], references: [id], onDelete: Restrict)
+  accountUser User           @relation("SeasonalAccount", fields: [accountUserId], references: [id], onDelete: Restrict)
   worker      SeasonalWorker @relation(fields: [workerId], references: [id], onDelete: Restrict)
-  assignedBy  User          @relation("SeasonalAssignmentGrantor", fields: [assignedById], references: [id], onDelete: Restrict)
+  assignedBy  User           @relation("SeasonalAssignmentGrantor", fields: [assignedById], references: [id], onDelete: Restrict)
 
-  sessions        Session[]
-  activities      ActivityLog[]
+  sessions         Session[]
+  activities       ActivityLog[]
   stockAdjustments StockAdjustment[]
 
+  @@unique([accountUserId], where: raw("\"endedAt\" IS NULL"), map: "SeasonalWorkerAssignment_one_active_account")
+  @@unique([workerId], where: raw("\"endedAt\" IS NULL"), map: "SeasonalWorkerAssignment_one_active_worker")
   @@index([accountUserId, endedAt])
   @@index([workerId, endedAt])
   @@index([assignedById])
-    @@unique([accountUserId], where: raw("\"endedAt\" IS NULL"), map: "SeasonalWorkerAssignment_one_active_account")
-  @@unique([workerId], where: raw("\"endedAt\" IS NULL"), map: "SeasonalWorkerAssignment_one_active_worker")
 }
 
 model StockMovement {
@@ -338,15 +336,15 @@ model StockMovement {
   wineTripId     String?
   wineTripLoadId String?
 
-  product     Product  @relation(fields: [productId], references: [id])
-  fromLocation Location? @relation("MovementFrom", fields: [fromLocationId], references: [id])
-  toLocation   Location? @relation("MovementTo", fields: [toLocationId], references: [id])
-  createdBy    User @relation(fields: [createdById], references: [id])
-  receiving    Receiving? @relation(fields: [receivingId], references: [id])
-  dispatch     Dispatch? @relation(fields: [dispatchId], references: [id])
-  wineSession  WineSession? @relation(fields: [wineSessionId], references: [id])
-  wineTrip     WineTrip? @relation(fields: [wineTripId], references: [id], onDelete: Restrict)
-  wineTripLoad WineTripLoad? @relation(fields: [wineTripLoadId], references: [id], onDelete: Restrict)
+  product         Product          @relation(fields: [productId], references: [id])
+  fromLocation    Location?        @relation("MovementFrom", fields: [fromLocationId], references: [id])
+  toLocation      Location?        @relation("MovementTo", fields: [toLocationId], references: [id])
+  createdBy       User             @relation(fields: [createdById], references: [id])
+  receiving       Receiving?       @relation(fields: [receivingId], references: [id])
+  dispatch        Dispatch?        @relation(fields: [dispatchId], references: [id])
+  wineSession     WineSession?     @relation(fields: [wineSessionId], references: [id])
+  wineTrip        WineTrip?        @relation(fields: [wineTripId], references: [id], onDelete: Restrict)
+  wineTripLoad    WineTripLoad?    @relation(fields: [wineTripLoadId], references: [id], onDelete: Restrict)
   stockAdjustment StockAdjustment?
 
   @@index([productId, occurredAt])
@@ -358,30 +356,30 @@ model StockMovement {
 }
 
 model StockAdjustment {
-  id                 String @id @default(cuid())
-  referenceNo        String @unique
-  quantityChange     Int
-  reason             String
-  status             StockAdjustmentStatus @default(PENDING)
-  requestedAt        DateTime @default(now())
-  reviewedAt         DateTime?
-  reviewNote         String?
-  productId          String
-  locationId         String
-  requesterId        String
-  reviewerId         String?
-  seasonalWorkerId   String?
+  id                   String                @id @default(cuid())
+  referenceNo          String                @unique
+  quantityChange       Int
+  reason               String
+  status               StockAdjustmentStatus @default(PENDING)
+  requestedAt          DateTime              @default(now())
+  reviewedAt           DateTime?
+  reviewNote           String?
+  productId            String
+  locationId           String
+  requesterId          String
+  reviewerId           String?
+  seasonalWorkerId     String?
   seasonalAssignmentId String?
-  movementId         String? @unique
+  movementId           String?               @unique
 
-  product           Product @relation(fields: [productId], references: [id], onDelete: Restrict)
-  location          Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
-  requester         User @relation("StockAdjustmentRequester", fields: [requesterId], references: [id], onDelete: Restrict)
-  reviewer          User? @relation("StockAdjustmentReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
-  seasonalWorker    SeasonalWorker? @relation(fields: [seasonalWorkerId], references: [id], onDelete: Restrict)
+  product            Product                   @relation(fields: [productId], references: [id], onDelete: Restrict)
+  location           Location                  @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  requester          User                      @relation("StockAdjustmentRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  reviewer           User?                     @relation("StockAdjustmentReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  seasonalWorker     SeasonalWorker?           @relation(fields: [seasonalWorkerId], references: [id], onDelete: Restrict)
   seasonalAssignment SeasonalWorkerAssignment? @relation(fields: [seasonalAssignmentId], references: [id], onDelete: Restrict)
-  movement          StockMovement? @relation(fields: [movementId], references: [id], onDelete: Restrict)
-  wineDiscrepancy   WineDiscrepancy?
+  movement           StockMovement?            @relation(fields: [movementId], references: [id], onDelete: Restrict)
+  wineDiscrepancy    WineDiscrepancy?
 
   @@index([status, requestedAt])
   @@index([productId, locationId])
@@ -392,20 +390,20 @@ model StockAdjustment {
 }
 
 model Receiving {
-  id            String @id @default(cuid())
-  referenceNo   String @unique
+  id            String       @id @default(cuid())
+  referenceNo   String       @unique
   supplierName  String?
   driverName    String?
   note          String?
   status        RecordStatus @default(DRAFT)
-  occurredAt    DateTime @default(now())
-  createdAt     DateTime @default(now())
+  occurredAt    DateTime     @default(now())
+  createdAt     DateTime     @default(now())
   confirmedAt   DateTime?
   createdById   String
   confirmedById String?
 
-  createdBy   User @relation("ReceivingCreatedBy", fields: [createdById], references: [id])
-  confirmedBy User? @relation("ReceivingConfirmedBy", fields: [confirmedById], references: [id])
+  createdBy   User            @relation("ReceivingCreatedBy", fields: [createdById], references: [id])
+  confirmedBy User?           @relation("ReceivingConfirmedBy", fields: [confirmedById], references: [id])
   items       ReceivingItem[]
   movements   StockMovement[]
 }
@@ -417,27 +415,27 @@ model ReceivingItem {
   quantity    Int
 
   receiving Receiving @relation(fields: [receivingId], references: [id])
-  product   Product @relation(fields: [productId], references: [id])
+  product   Product   @relation(fields: [productId], references: [id])
 
   @@unique([receivingId, productId])
   @@index([productId])
 }
 
 model Dispatch {
-  id            String @id @default(cuid())
-  referenceNo   String @unique
+  id            String       @id @default(cuid())
+  referenceNo   String       @unique
   customerName  String?
   driverName    String?
   note          String?
   status        RecordStatus @default(DRAFT)
-  occurredAt    DateTime @default(now())
-  createdAt     DateTime @default(now())
+  occurredAt    DateTime     @default(now())
+  createdAt     DateTime     @default(now())
   confirmedAt   DateTime?
   createdById   String
   confirmedById String?
 
-  createdBy   User @relation("DispatchCreatedBy", fields: [createdById], references: [id])
-  confirmedBy User? @relation("DispatchConfirmedBy", fields: [confirmedById], references: [id])
+  createdBy   User            @relation("DispatchCreatedBy", fields: [createdById], references: [id])
+  confirmedBy User?           @relation("DispatchConfirmedBy", fields: [confirmedById], references: [id])
   items       DispatchItem[]
   movements   StockMovement[]
 }
@@ -449,36 +447,36 @@ model DispatchItem {
   quantity   Int
 
   dispatch Dispatch @relation(fields: [dispatchId], references: [id])
-  product  Product @relation(fields: [productId], references: [id])
+  product  Product  @relation(fields: [productId], references: [id])
 
   @@unique([dispatchId, productId])
   @@index([productId])
 }
 
 model Vehicle {
-  id          String @id @default(cuid())
-  name        String @unique
-  plateNumber String? @unique
+  id          String        @id @default(cuid())
+  name        String        @unique
+  plateNumber String?       @unique
   status      VehicleStatus @default(ACTIVE)
-  locationId  String @unique
-  createdAt   DateTime @default(now())
+  locationId  String        @unique
+  createdAt   DateTime      @default(now())
 
-  location           Location @relation(fields: [locationId], references: [id])
-  loadStandards      VehicleLoadStandard[]
-  sessions           WineSession[]
+  location            Location                     @relation(fields: [locationId], references: [id])
+  loadStandards       VehicleLoadStandard[]
+  sessions            WineSession[]
   employeeAssignments VehicleEmployeeAssignment[]
   loadStandardHistory VehicleLoadStandardHistory[]
-  dailySessions      WineDailySession[]
+  dailySessions       WineDailySession[]
 }
 
 model VehicleLoadStandard {
-  id             String @id @default(cuid())
-  vehicleId      String
-  productId      String
-  crates         Int @default(0)
-  looseBottles   Int @default(0)
+  id              String   @id @default(cuid())
+  vehicleId       String
+  productId       String
+  crates          Int      @default(0)
+  looseBottles    Int      @default(0)
   bottlesPerCrate Int
-  updatedAt      DateTime @updatedAt
+  updatedAt       DateTime @updatedAt
 
   vehicle Vehicle @relation(fields: [vehicleId], references: [id])
   product Product @relation(fields: [productId], references: [id])
@@ -488,28 +486,28 @@ model VehicleLoadStandard {
 }
 
 model VehicleEmployeeAssignment {
-  id               String @id @default(cuid())
-  vehicleId        String
-  businessDate     DateTime @db.Date
-  driverUserId     String
-  salespersonUserId String
-  assignedById     String
-  assignedAt       DateTime @default(now())
-  endedAt          DateTime?
-  note             String?
-  changedById      String?
+  id                String    @id @default(cuid())
+  vehicleId         String
+  businessDate      DateTime  @db.Date
+  driverName        String
+  salespersonName   String
+  driverUserId      String?
+  salespersonUserId String?
+  assignedById      String
+  assignedAt        DateTime  @default(now())
+  endedAt           DateTime?
+  note              String?
+  changedById       String?
 
-  vehicle      Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
-  driver       User @relation("VehicleAssignedDriver", fields: [driverUserId], references: [id], onDelete: Restrict)
-  salesperson  User @relation("VehicleAssignedSalesperson", fields: [salespersonUserId], references: [id], onDelete: Restrict)
-  assignedBy   User @relation("VehicleAssignmentGrantor", fields: [assignedById], references: [id], onDelete: Restrict)
-  changedBy    User? @relation("WineAssignmentChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
+  vehicle     Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  driver      User?   @relation("VehicleAssignedDriver", fields: [driverUserId], references: [id], onDelete: Restrict)
+  salesperson User?   @relation("VehicleAssignedSalesperson", fields: [salespersonUserId], references: [id], onDelete: Restrict)
+  assignedBy  User    @relation("VehicleAssignmentGrantor", fields: [assignedById], references: [id], onDelete: Restrict)
+  changedBy   User?   @relation("WineAssignmentChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
 
   dailySessions WineDailySession[]
   trips         WineTrip[]
 
-  // Keep the database rule represented in Prisma to prevent schema drift:
-  // one current assignment per vehicle and business date.
   @@unique([vehicleId, businessDate], map: "VehicleEmployeeAssignment_one_active_per_vehicle_day", where: { endedAt: null })
   @@index([vehicleId, businessDate, endedAt])
   @@index([driverUserId, businessDate])
@@ -518,70 +516,70 @@ model VehicleEmployeeAssignment {
 }
 
 model VehicleLoadStandardHistory {
-  id                   String @id @default(cuid())
-  vehicleId            String
-  productId            String
-  oldCrates            Int?
-  oldLooseBottles      Int?
-  oldBottlesPerCrate   Int?
-  newCrates            Int
-  newLooseBottles      Int
-  newBottlesPerCrate   Int
-  changedById          String
-  changedAt            DateTime @default(now())
-  note                 String?
+  id                 String   @id @default(cuid())
+  vehicleId          String
+  productId          String
+  oldCrates          Int?
+  oldLooseBottles    Int?
+  oldBottlesPerCrate Int?
+  newCrates          Int
+  newLooseBottles    Int
+  newBottlesPerCrate Int
+  changedById        String
+  changedAt          DateTime @default(now())
+  note               String?
 
   vehicle   Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
   product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
-  changedBy User @relation("VehicleLoadStandardChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
+  changedBy User    @relation("VehicleLoadStandardChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
 
   @@index([vehicleId, productId, changedAt])
   @@index([changedById])
 }
 
 model WinePriceHistory {
-  id        String @id @default(cuid())
-  productId String
-  priceType WinePriceType
-  oldPrice  Decimal? @db.Decimal(12, 2)
-  newPrice  Decimal @db.Decimal(12, 2)
-  changedAt DateTime @default(now())
+  id          String        @id @default(cuid())
+  productId   String
+  priceType   WinePriceType
+  oldPrice    Decimal?      @db.Decimal(12, 2)
+  newPrice    Decimal       @db.Decimal(12, 2)
+  changedAt   DateTime      @default(now())
   changedById String
-  note      String?
+  note        String?
 
   product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
-  changedBy User @relation("WinePriceChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
+  changedBy User    @relation("WinePriceChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
 
   @@index([productId, priceType, changedAt])
   @@index([changedById])
 }
 
 model WineDailySession {
-  id                 String @id @default(cuid())
-  vehicleId          String
-  businessDate       DateTime @db.Date
-  assignmentId       String?
-  driverUserId       String?
-  salespersonUserId  String?
-  driverNameSnapshot String?
+  id                      String    @id @default(cuid())
+  vehicleId               String
+  businessDate            DateTime  @db.Date
+  assignmentId            String?
+  driverUserId            String?
+  salespersonUserId       String?
+  driverNameSnapshot      String?
   salespersonNameSnapshot String?
-  createdById        String
-  createdAt          DateTime @default(now())
-  closedAt           DateTime?
-  reopenedAt         DateTime?
+  createdById             String
+  createdAt               DateTime  @default(now())
+  closedAt                DateTime?
+  reopenedAt              DateTime?
 
-  vehicle      Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
-  assignment   VehicleEmployeeAssignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
-  driver       User? @relation("WineDailySessionDriver", fields: [driverUserId], references: [id], onDelete: Restrict)
-  salesperson  User? @relation("WineDailySessionSalesperson", fields: [salespersonUserId], references: [id], onDelete: Restrict)
-  createdBy    User @relation("WineDailySessionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  vehicle     Vehicle                    @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  assignment  VehicleEmployeeAssignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  driver      User?                      @relation("WineDailySessionDriver", fields: [driverUserId], references: [id], onDelete: Restrict)
+  salesperson User?                      @relation("WineDailySessionSalesperson", fields: [salespersonUserId], references: [id], onDelete: Restrict)
+  createdBy   User                       @relation("WineDailySessionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
 
-  openingItems  WineDailyOpeningItem[]
-  trips         WineTrip[]
-  closings      WineDailyClosing[]
-  cashEntry     WineCashEntry?
-  discrepancies WineDiscrepancy[]
-  driverCharges WineDriverCharge[]
+  openingItems   WineDailyOpeningItem[]
+  trips          WineTrip[]
+  closings       WineDailyClosing[]
+  cashEntry      WineCashEntry?
+  discrepancies  WineDiscrepancy[]
+  driverCharges  WineDriverCharge[]
   reopenRequests WineDailyReopenRequest[]
 
   @@unique([vehicleId, businessDate])
@@ -591,44 +589,44 @@ model WineDailySession {
 }
 
 model WineDailyOpeningItem {
-  id                 String @id @default(cuid())
-  dailySessionId     String
-  productId          String
-  openingQuantity    Int
-  bottlesPerCrate    Int
-  winePriceSnapshot  Decimal @db.Decimal(12, 2)
+  id                  String  @id @default(cuid())
+  dailySessionId      String
+  productId           String
+  openingQuantity     Int
+  bottlesPerCrate     Int
+  winePriceSnapshot   Decimal @db.Decimal(12, 2)
   bottlePriceSnapshot Decimal @db.Decimal(12, 2)
-  cratePriceSnapshot Decimal @db.Decimal(12, 2)
+  cratePriceSnapshot  Decimal @db.Decimal(12, 2)
 
   dailySession WineDailySession @relation(fields: [dailySessionId], references: [id], onDelete: Restrict)
-  product      Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  product      Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@unique([dailySessionId, productId])
   @@index([productId])
 }
 
 model WineTrip {
-  id            String @id @default(cuid())
-  dailySessionId String
-  assignmentId  String
-  tripNumber    Int
-  status        WineTripStatus @default(LOADED)
-  createdById   String
-  createdAt     DateTime @default(now())
-  departedAt    DateTime?
-  returnedAt    DateTime?
+  id              String         @id @default(cuid())
+  dailySessionId  String
+  assignmentId    String
+  tripNumber      Int
+  status          WineTripStatus @default(LOADED)
+  createdById     String
+  createdAt       DateTime       @default(now())
+  departedAt      DateTime?
+  returnedAt      DateTime?
   countRecordedAt DateTime?
-  countedById   String?
-  reviewedAt    DateTime?
-  reviewedById  String?
-  reviewNote    String?
-  note          String?
+  countedById     String?
+  reviewedAt      DateTime?
+  reviewedById    String?
+  reviewNote      String?
+  note            String?
 
-  dailySession WineDailySession @relation(fields: [dailySessionId], references: [id], onDelete: Restrict)
+  dailySession WineDailySession          @relation(fields: [dailySessionId], references: [id], onDelete: Restrict)
   assignment   VehicleEmployeeAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
-  createdBy    User @relation("WineTripCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  countedBy    User? @relation("WineTripCountedBy", fields: [countedById], references: [id], onDelete: Restrict)
-  reviewedBy   User? @relation("WineTripReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  createdBy    User                      @relation("WineTripCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  countedBy    User?                     @relation("WineTripCountedBy", fields: [countedById], references: [id], onDelete: Restrict)
+  reviewedBy   User?                     @relation("WineTripReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
 
   items         WineTripItem[]
   loads         WineTripLoad[]
@@ -644,29 +642,29 @@ model WineTrip {
 }
 
 model WineTripItem {
-  id                    String @id @default(cuid())
-  tripId                String
-  productId             String
-  bottlesPerCrate       Int
-  standardCratesSnapshot Int @default(0)
-  standardLooseSnapshot Int @default(0)
-  openingQuantity       Int @default(0)
-  loadedQuantity        Int @default(0)
-  fullBottlesReturned   Int @default(0)
-  emptyBottlesReturned  Int @default(0)
-  damagedBottles        Int @default(0)
-  missingBottles        Int @default(0)
-  cratesLoaded          Int @default(0)
-  cratesWithFullBottles Int @default(0)
-  cratesWithEmptyBottles Int @default(0)
-  emptyCratesReturned   Int @default(0)
-  missingCrates         Int @default(0)
-  winePriceSnapshot     Decimal @db.Decimal(12, 2)
-  bottlePriceSnapshot   Decimal @db.Decimal(12, 2)
-  cratePriceSnapshot    Decimal @db.Decimal(12, 2)
+  id                     String  @id @default(cuid())
+  tripId                 String
+  productId              String
+  bottlesPerCrate        Int
+  standardCratesSnapshot Int     @default(0)
+  standardLooseSnapshot  Int     @default(0)
+  openingQuantity        Int     @default(0)
+  loadedQuantity         Int     @default(0)
+  fullBottlesReturned    Int     @default(0)
+  emptyBottlesReturned   Int     @default(0)
+  damagedBottles         Int     @default(0)
+  missingBottles         Int     @default(0)
+  cratesLoaded           Int     @default(0)
+  cratesWithFullBottles  Int     @default(0)
+  cratesWithEmptyBottles Int     @default(0)
+  emptyCratesReturned    Int     @default(0)
+  missingCrates          Int     @default(0)
+  winePriceSnapshot      Decimal @db.Decimal(12, 2)
+  bottlePriceSnapshot    Decimal @db.Decimal(12, 2)
+  cratePriceSnapshot     Decimal @db.Decimal(12, 2)
 
-  trip      WineTrip @relation(fields: [tripId], references: [id], onDelete: Restrict)
-  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  trip      WineTrip           @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  product   Product            @relation(fields: [productId], references: [id], onDelete: Restrict)
   loadItems WineTripLoadItem[]
 
   @@unique([tripId, productId])
@@ -674,15 +672,15 @@ model WineTripItem {
 }
 
 model WineTripLoad {
-  id          String @id @default(cuid())
-  referenceNo String @unique
+  id          String   @id @default(cuid())
+  referenceNo String   @unique
   tripId      String
   createdById String
   loadedAt    DateTime @default(now())
   note        String?
 
-  trip      WineTrip @relation(fields: [tripId], references: [id], onDelete: Restrict)
-  createdBy User @relation("WineTripLoadCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  trip      WineTrip           @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  createdBy User               @relation("WineTripLoadCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   items     WineTripLoadItem[]
   movements StockMovement[]
 
@@ -691,18 +689,18 @@ model WineTripLoad {
 }
 
 model WineTripLoadItem {
-  id             String @id @default(cuid())
-  tripLoadId     String
-  wineTripItemId String
-  productId      String
-  crates         Int @default(0)
-  looseBottles   Int @default(0)
-  quantity       Int
+  id              String @id @default(cuid())
+  tripLoadId      String
+  wineTripItemId  String
+  productId       String
+  crates          Int    @default(0)
+  looseBottles    Int    @default(0)
+  quantity        Int
   bottlesPerCrate Int
 
-  tripLoad    WineTripLoad @relation(fields: [tripLoadId], references: [id], onDelete: Restrict)
+  tripLoad     WineTripLoad @relation(fields: [tripLoadId], references: [id], onDelete: Restrict)
   wineTripItem WineTripItem @relation(fields: [wineTripItemId], references: [id], onDelete: Restrict)
-  product     Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  product      Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@unique([tripLoadId, productId])
   @@index([wineTripItemId])
@@ -710,30 +708,30 @@ model WineTripLoadItem {
 }
 
 model WineTripStatusHistory {
-  id          String @id @default(cuid())
+  id          String          @id @default(cuid())
   tripId      String
   fromStatus  WineTripStatus?
   toStatus    WineTripStatus
   changedById String
-  changedAt   DateTime @default(now())
+  changedAt   DateTime        @default(now())
   note        String?
 
   trip      WineTrip @relation(fields: [tripId], references: [id], onDelete: Restrict)
-  changedBy User @relation("WineTripStatusChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
+  changedBy User     @relation("WineTripStatusChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
 
   @@index([tripId, changedAt])
   @@index([changedById])
 }
 
 model WineDailyClosing {
-  id            String @id @default(cuid())
+  id             String   @id @default(cuid())
   dailySessionId String
-  closedById    String
-  closedAt      DateTime @default(now())
-  note          String?
+  closedById     String
+  closedAt       DateTime @default(now())
+  note           String?
 
-  dailySession WineDailySession @relation(fields: [dailySessionId], references: [id], onDelete: Restrict)
-  closedBy     User @relation("WineDailyClosingBy", fields: [closedById], references: [id], onDelete: Restrict)
+  dailySession WineDailySession       @relation(fields: [dailySessionId], references: [id], onDelete: Restrict)
+  closedBy     User                   @relation("WineDailyClosingBy", fields: [closedById], references: [id], onDelete: Restrict)
   items        WineDailyClosingItem[]
 
   @@index([dailySessionId, closedAt])
@@ -749,31 +747,31 @@ model WineDailyClosingItem {
   bottlesPerCrate         Int
 
   closing WineDailyClosing @relation(fields: [closingId], references: [id], onDelete: Restrict)
-  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  product Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@unique([closingId, productId])
   @@index([productId])
 }
 
 model WineCashEntry {
-  id                String @id @default(cuid())
-  dailySessionId    String @unique
-  actualCashReceived Decimal @db.Decimal(12, 2)
-  enteredById       String
-  enteredAt         DateTime @default(now())
-  note              String?
+  id                 String   @id @default(cuid())
+  dailySessionId     String   @unique
+  actualCashReceived Decimal  @db.Decimal(12, 2)
+  enteredById        String
+  enteredAt          DateTime @default(now())
+  note               String?
 
-  dailySession    WineDailySession @relation(fields: [dailySessionId], references: [id], onDelete: Restrict)
-  enteredBy       User @relation("WineCashEnteredBy", fields: [enteredById], references: [id], onDelete: Restrict)
+  dailySession     WineDailySession      @relation(fields: [dailySessionId], references: [id], onDelete: Restrict)
+  enteredBy        User                  @relation("WineCashEnteredBy", fields: [enteredById], references: [id], onDelete: Restrict)
   // One source cash entry can produce a shortage charge OR a salary addition.
-  shortageCharge  WineDriverCharge? @relation("WineCashShortageSource")
+  shortageCharge   WineDriverCharge?     @relation("WineCashShortageSource")
   driverAdjustment WineDriverAdjustment?
 
   @@index([enteredById, enteredAt])
 }
 
 model WineDiscrepancy {
-  id                String @id @default(cuid())
+  id                String                @id @default(cuid())
   dailySessionId    String
   tripId            String?
   productId         String
@@ -783,17 +781,17 @@ model WineDiscrepancy {
   status            StockAdjustmentStatus @default(PENDING)
   createdById       String
   reviewedById      String?
-  createdAt         DateTime @default(now())
+  createdAt         DateTime              @default(now())
   reviewedAt        DateTime?
   reviewNote        String?
-  stockAdjustmentId String? @unique
+  stockAdjustmentId String?               @unique
 
-  dailySession   WineDailySession @relation(fields: [dailySessionId], references: [id], onDelete: Restrict)
-  trip           WineTrip? @relation(fields: [tripId], references: [id], onDelete: Restrict)
-  product        Product @relation(fields: [productId], references: [id], onDelete: Restrict)
-  createdBy      User @relation("WineDiscrepancyCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  reviewedBy     User? @relation("WineDiscrepancyReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
-  stockAdjustment StockAdjustment? @relation(fields: [stockAdjustmentId], references: [id], onDelete: Restrict)
+  dailySession    WineDailySession  @relation(fields: [dailySessionId], references: [id], onDelete: Restrict)
+  trip            WineTrip?         @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  product         Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
+  createdBy       User              @relation("WineDiscrepancyCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy      User?             @relation("WineDiscrepancyReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  stockAdjustment StockAdjustment?  @relation(fields: [stockAdjustmentId], references: [id], onDelete: Restrict)
   driverCharge    WineDriverCharge? @relation("WineDiscrepancyChargeSource")
 
   @@index([dailySessionId, status])
@@ -803,27 +801,27 @@ model WineDiscrepancy {
 }
 
 model WineDriverCharge {
-  id             String @id @default(cuid())
+  id             String               @id @default(cuid())
   driverUserId   String
   productId      String?
   dailySessionId String
   type           WineDriverChargeType
-  amount         Decimal @db.Decimal(12, 2)
+  amount         Decimal              @db.Decimal(12, 2)
   quantity       Int?
   reason         String
   // Exactly one source must be supplied by application validation:
   // cashEntryId for CASH_SHORTAGE; discrepancyId for stock-loss charges.
-  cashEntryId    String? @unique
-  discrepancyId  String? @unique
+  cashEntryId    String?              @unique
+  discrepancyId  String?              @unique
   createdById    String
-  createdAt      DateTime @default(now())
+  createdAt      DateTime             @default(now())
 
-  driver       User @relation("WineDriverChargesForDriver", fields: [driverUserId], references: [id], onDelete: Restrict)
-  product      Product? @relation(fields: [productId], references: [id], onDelete: Restrict)
-  dailySession WineDailySession @relation(fields: [dailySessionId], references: [id], onDelete: Restrict)
-  createdBy    User @relation("WineDriverChargeCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  cashEntry    WineCashEntry? @relation("WineCashShortageSource", fields: [cashEntryId], references: [id], onDelete: Restrict)
-  discrepancy WineDiscrepancy? @relation("WineDiscrepancyChargeSource", fields: [discrepancyId], references: [id], onDelete: Restrict)
+  driver       User                             @relation("WineDriverChargesForDriver", fields: [driverUserId], references: [id], onDelete: Restrict)
+  product      Product?                         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  dailySession WineDailySession                 @relation(fields: [dailySessionId], references: [id], onDelete: Restrict)
+  createdBy    User                             @relation("WineDriverChargeCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  cashEntry    WineCashEntry?                   @relation("WineCashShortageSource", fields: [cashEntryId], references: [id], onDelete: Restrict)
+  discrepancy  WineDiscrepancy?                 @relation("WineDiscrepancyChargeSource", fields: [discrepancyId], references: [id], onDelete: Restrict)
   allocations  WineDriverAdjustmentAllocation[]
 
   @@index([driverUserId, createdAt])
@@ -832,52 +830,52 @@ model WineDriverCharge {
 }
 
 model WineDriverAdjustment {
-  id          String @id @default(cuid())
+  id          String                   @id @default(cuid())
   driverId    String
   type        WineDriverAdjustmentType
-  amount      Decimal @db.Decimal(12, 2)
+  amount      Decimal                  @db.Decimal(12, 2)
   reason      String
   createdById String
-  createdAt   DateTime @default(now())
+  createdAt   DateTime                 @default(now())
   // Used only for SALARY_ADDITION generated from excess cash.
-  cashEntryId String? @unique
+  cashEntryId String?                  @unique
 
-  driver      User @relation("WineDriverAdjustmentsForDriver", fields: [driverId], references: [id], onDelete: Restrict)
-  createdBy   User @relation("WineDriverAdjustmentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  cashEntry   WineCashEntry? @relation(fields: [cashEntryId], references: [id], onDelete: Restrict)
+  driver      User                             @relation("WineDriverAdjustmentsForDriver", fields: [driverId], references: [id], onDelete: Restrict)
+  createdBy   User                             @relation("WineDriverAdjustmentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  cashEntry   WineCashEntry?                   @relation(fields: [cashEntryId], references: [id], onDelete: Restrict)
   allocations WineDriverAdjustmentAllocation[]
 
   @@index([driverId, createdAt])
 }
 
 model WineDriverAdjustmentAllocation {
-  id           String @id @default(cuid())
+  id           String   @id @default(cuid())
   adjustmentId String
   chargeId     String
-  amount       Decimal @db.Decimal(12, 2)
+  amount       Decimal  @db.Decimal(12, 2)
   createdAt    DateTime @default(now())
 
   adjustment WineDriverAdjustment @relation(fields: [adjustmentId], references: [id], onDelete: Restrict)
-  charge     WineDriverCharge @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  charge     WineDriverCharge     @relation(fields: [chargeId], references: [id], onDelete: Restrict)
 
   @@unique([adjustmentId, chargeId])
   @@index([chargeId])
 }
 
 model WineDailyReopenRequest {
-  id            String @id @default(cuid())
+  id             String           @id @default(cuid())
   dailySessionId String
-  requestedById String
-  reviewedById  String?
-  status        WineReopenStatus @default(REQUESTED)
-  reason        String
-  reviewNote    String?
-  requestedAt   DateTime @default(now())
-  reviewedAt    DateTime?
+  requestedById  String
+  reviewedById   String?
+  status         WineReopenStatus @default(REQUESTED)
+  reason         String
+  reviewNote     String?
+  requestedAt    DateTime         @default(now())
+  reviewedAt     DateTime?
 
   dailySession WineDailySession @relation(fields: [dailySessionId], references: [id], onDelete: Restrict)
-  requestedBy  User @relation("WineReopenRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
-  reviewedBy   User? @relation("WineReopenReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  requestedBy  User             @relation("WineReopenRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedBy   User?            @relation("WineReopenReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
 
   @@index([dailySessionId, status])
   @@index([requestedById, requestedAt])
@@ -887,20 +885,20 @@ model WineDailyReopenRequest {
 // Do not remove until old application references have been audited.
 
 model WineSession {
-  id          String @id @default(cuid())
-  vehicleId   String
-  businessDate DateTime @db.Date
-  status      WineSessionStatus @default(DRAFT)
-  createdAt   DateTime @default(now())
-  loadedAt    DateTime?
-  returnedAt  DateTime?
-  closedAt    DateTime?
-  createdById String
-  closedById  String?
+  id           String            @id @default(cuid())
+  vehicleId    String
+  businessDate DateTime          @db.Date
+  status       WineSessionStatus @default(DRAFT)
+  createdAt    DateTime          @default(now())
+  loadedAt     DateTime?
+  returnedAt   DateTime?
+  closedAt     DateTime?
+  createdById  String
+  closedById   String?
 
-  createdBy User @relation("WineSessionCreatedBy", fields: [createdById], references: [id])
-  closedBy  User? @relation("WineSessionClosedBy", fields: [closedById], references: [id])
-  vehicle   Vehicle @relation(fields: [vehicleId], references: [id])
+  createdBy User              @relation("WineSessionCreatedBy", fields: [createdById], references: [id])
+  closedBy  User?             @relation("WineSessionClosedBy", fields: [closedById], references: [id])
+  vehicle   Vehicle           @relation(fields: [vehicleId], references: [id])
   items     WineSessionItem[]
   movements StockMovement[]
 
@@ -910,49 +908,49 @@ model WineSession {
 }
 
 model WineSessionItem {
-  id             String @id @default(cuid())
-  wineSessionId  String
-  productId      String
-  standardQuantity Int
-  loadedQuantity Int
-  returnedQuantity Int @default(0)
+  id                String  @id @default(cuid())
+  wineSessionId     String
+  productId         String
+  standardQuantity  Int
+  loadedQuantity    Int
+  returnedQuantity  Int     @default(0)
   unitPriceSnapshot Decimal @db.Decimal(12, 2)
 
   wineSession WineSession @relation(fields: [wineSessionId], references: [id])
-  product     Product @relation(fields: [productId], references: [id])
+  product     Product     @relation(fields: [productId], references: [id])
 
   @@unique([wineSessionId, productId])
   @@index([productId])
 }
 
 model ProductPriceHistory {
-  id          String @id @default(cuid())
+  id          String   @id @default(cuid())
   productId   String
   oldPrice    Decimal? @db.Decimal(12, 2)
-  newPrice    Decimal @db.Decimal(12, 2)
+  newPrice    Decimal  @db.Decimal(12, 2)
   changedAt   DateTime @default(now())
   changedById String
   note        String?
 
   product   Product @relation(fields: [productId], references: [id])
-  changedBy User @relation("PriceChangedBy", fields: [changedById], references: [id])
+  changedBy User    @relation("PriceChangedBy", fields: [changedById], references: [id])
 
   @@index([productId, changedAt])
 }
 
 model ActivityLog {
-  id                 String @id @default(cuid())
-  userId             String
-  action             String
-  entityType         String
-  entityId           String?
-  details            Json?
-  createdAt          DateTime @default(now())
-  seasonalWorkerId   String?
+  id                   String   @id @default(cuid())
+  userId               String
+  action               String
+  entityType           String
+  entityId             String?
+  details              Json?
+  createdAt            DateTime @default(now())
+  seasonalWorkerId     String?
   seasonalAssignmentId String?
 
-  user              User @relation(fields: [userId], references: [id])
-  seasonalWorker    SeasonalWorker? @relation(fields: [seasonalWorkerId], references: [id], onDelete: Restrict)
+  user               User                      @relation(fields: [userId], references: [id])
+  seasonalWorker     SeasonalWorker?           @relation(fields: [seasonalWorkerId], references: [id], onDelete: Restrict)
   seasonalAssignment SeasonalWorkerAssignment? @relation(fields: [seasonalAssignmentId], references: [id], onDelete: Restrict)
 
   @@index([userId, createdAt])
@@ -962,16 +960,16 @@ model ActivityLog {
 }
 
 model Session {
-  id                  String @id @default(cuid())
-  tokenHash           String @unique
-  userId              String
-  expiresAt           DateTime
-  createdAt           DateTime @default(now())
-  seasonalWorkerId    String?
+  id                   String   @id @default(cuid())
+  tokenHash            String   @unique
+  userId               String
+  expiresAt            DateTime
+  createdAt            DateTime @default(now())
+  seasonalWorkerId     String?
   seasonalAssignmentId String?
 
-  user              User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  seasonalWorker    SeasonalWorker? @relation(fields: [seasonalWorkerId], references: [id], onDelete: Restrict)
+  user               User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seasonalWorker     SeasonalWorker?           @relation(fields: [seasonalWorkerId], references: [id], onDelete: Restrict)
   seasonalAssignment SeasonalWorkerAssignment? @relation(fields: [seasonalAssignmentId], references: [id], onDelete: Restrict)
 
   @@index([userId])
@@ -981,7 +979,7 @@ model Session {
 }
 
 model SeasonalWorkerLoginAttempt {
-  id          String @id @default(cuid())
+  id          String   @id @default(cuid())
   workerId    String
   attemptedAt DateTime @default(now())
 
